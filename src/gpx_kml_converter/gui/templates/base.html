@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ page_title | default("gpx-kml-converter") }}{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/shutdown.js" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="app-header">
+    <nav aria-label="Main navigation">
+      <a class="button nav-active" href="/library">Library</a>
+      <a class="button" href="/settings">Settings</a>
+      <a class="button" href="/export">Export</a>
+    </nav>
+    <div class="header-end">
+      <p class="save-state" data-save-state>{{ save_state | default("Ready") }}</p>
+      <button class="shutdown-button" type="button" data-shutdown
+              aria-label="Stop the server and close this page"
+              title="Stop server and close">&times;</button>
+    </div>
+  </header>
+  <main id="main">
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

@@ -9,16 +9,21 @@ readme = "docs/index.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
     "config-cli-gui>=0.3.10",
+    "fastapi>=0.165.0",
     "fastkml>=1.1.0",
     "geopandas>=1.1.0",
     "gpxpy>=1.6.2",
+    "jinja2>=3.1.6",
     "lxml>=5.0.0",
     "matplotlib>=3.10.3",
     "pygeoif>=1.5.1",
     "pyproj>=3.7.0",
+    "python-multipart>=0.0.34",
     "shapely>=2.1.1",
     "srtm-py>=0.3.7",
     "ttkbootstrap>=1.20.3",
+    "typer>=0.29.3",
+    "uvicorn>=0.55.0",
 ]
 
 [dependency-groups]
@@ -34,7 +39,9 @@ dev = [
     "gitchangelog>=3.0.4",
     "pyinstaller>=5.8",
     "pre-commit>=4.2.0",
-    "ruff>=0.11.13"
+    "ruff>=0.11.13",
+    "playwright>=1.65.2",
+    "httpx2>=2.16.2",
 ]
 
 docs = [
@@ -44,8 +51,8 @@ docs = [
 ]
 
 [project.scripts]
-gpx-kml-converter = "gpx_kml_converter.cli.cli:main"
-gpx-kml-converter-gui = "gpx_kml_converter.gui.gui:main"
+gpx-kml-converter = "gpx_kml_converter.launcher:main"
+gpx-kml-converter-gui = "gpx_kml_converter.launcher:main"
 
 [build-system]
 requires = ["setuptools>=61.0", "wheel", "setuptools_scm[toml]>=6.2"]
@@ -53,6 +60,13 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools_scm]
 write_to = "src/gpx_kml_converter/_version.py"
+
+[tool.setuptools.package-data]
+gpx_kml_converter = [
+    "gui/templates/*.html",
+    "gui/templates/partials/*.html",
+    "gui/static/*",
+]
 
 [tool.deptry]
 per_rule_ignores = { DEP002 = ["lxml"] }
