@@ -203,22 +203,27 @@ Archives (opt-in) measured separately at ~472 s for the full 780 MB corpus.
 **Phase gate:** Library data is queryable and performant; UI can be built on top.
 Then run the auto-compaction step (§4.0) before starting Phase 3.
 
-### Phase 3: Web UI — library browser and map
+### Phase 3: Web UI — library browser and map [x]
 
 **Objective:** Deliver the dark, modern browsing + map experience.
 
-- [-] P3-W01: Dark design system CSS (port reference tokens) + base template + nav + shutdown.
-- [-] P3-W02: Library page — server-side list/search/filter of files and artifacts via htmx
+- [x] P3-W01: Dark design system CSS (port reference tokens) + base template + nav + shutdown.
+- [x] P3-W02: Library page — server-side list/search/filter of files and artifacts via htmx
   partials (counts, bbox, duplicate badges).
-- [-] P3-W03: MapLibre map page — online vector tiles + GeoJSON overlays for tracks/routes/POIs;
+- [x] P3-W03: MapLibre map page — online vector tiles + GeoJSON overlays for tracks/routes/POIs;
   click to select; fit-to-data.
-- [ ] P3-W04: Region draw (rectangle/polygon) + selection → server region query; selection
+- [x] P3-W04: Region draw (rectangle/polygon) + selection → server region query; selection
   summary panel.
 
 **Acceptance criteria**
 - Browsing/filtering the real collection is responsive; map renders vector tiles + overlays.
 - Drawing a region and selecting artifacts returns the correct set.
 - Playwright smoke test (skipped when browsers absent) covers library + map + selection.
+
+**Measured (2026-11-29, real collection, read-only):** index 46.4 s (877 ok, 2 malformed);
+library page rendered 50 rows (paginated); map loaded **70,341** features; drawing a rectangle
+selected **70,284** artifacts via `POST /api/region`; read-only verified (stat + sampled SHA-256
+unchanged). Playwright smoke test ran with real Chromium (library + map canvas + overlays).
 
 **Phase gate:** End-to-end browse + region selection works against real data.
 Then run the auto-compaction step (§4.0) before starting Phase 4.
@@ -304,23 +309,28 @@ Use only known repo commands: `make lint`, `make test`, `make fmt`, `make syncdo
 - **Plan:** `plan.md`
 - **Completed:** Phase 1 (P1-W01..W04) — foundation, DB schema, FastAPI app, typer CLI; Phase 2
   (P2-W01..W05) — scan/index, hashing, exact+near dedup, spatial region queries, `index` CLI;
-  `make test` green (109 passed).
+  Phase 3 (P3-W01..W04) — dark design system + nav, library browser (search/filter/paginate via
+  htmx), MapLibre map page (online tiles + GeoJSON overlays + click select), region draw →
+  server region query + selection summary. `make test` green (125 passed).
 - **Active:** none
-- **Next:** Phase 3 (P3-W01: dark design system + base template; then library browser, map, region draw)
-- **Relevant files:** `src/gpx_kml_converter/geo/` (bbox, geojson), `library/` (scan, signatures,
-  indexer, dedup, spatial), `cli/commands/index.py`, `cli/app.py`, `core/file_loader.py` (hardened),
-  `tests/test_geo.py`, `tests/test_library_indexer.py`, `tests/test_library_dedup.py`,
-  `tests/test_library_spatial.py`, `tests/test_index_cli.py`; reference `src/photo_composition_designer/`.
+- **Next:** Phase 4 (P4-W01 export service; P4-W02 export UI; P4-W03 SRTM elevation batch;
+  P4-W04 `export`/`elevate` CLI)
+- **Relevant files:** `gui/` (app, routes/{health,library,map}, templates/{base,library,
+  library_files,map}, static/{style.css,map.js,maplibre-gl.*}); `library/` (scan, signatures,
+  indexer, dedup, spatial, catalog); `geo/`; `cli/commands/index.py`; `tests/test_web_app.py`,
+  `tests/test_web_smoke.py` (Playwright, skipped w/o browsers), `tests/test_library_catalog.py`,
+  `tests/test_library_spatial.py`; reference `src/photo_composition_designer/`.
 - **Decisions:** additive migration — old tkinter GUI + config-cli-gui kept until Phase 5 to keep
   the tree green; new web/CLI/settings built alongside. Web UI + CLI on FastAPI/SQLite; vector
-  tiles online (OpenFreeMap) with NE-50m offline fallback; exact+near dedup (flag, no delete);
-  geometry in DB, files by reference; region = box/polygon + click; export single (default) or
-  split; elevation manual batch; rework PyInstaller now; collections/trips deferred. **Archives
-  (`.zip`/`.kmz`) are opt-in** (`--include-archives`); default index is loose `.gpx`/`.kml` to
-  meet the <60 s target (real corpus ~780 MB, 702 MB ZIP). Loader tolerates non-UTF-8 GPX and
-  malformed KML without aborting the batch.
+  tiles online (OpenFreeMap dark) with a local dark-canvas offline fallback; MapLibre vendored
+  locally (local-first); exact+near dedup (flag, no delete); geometry in DB, files by reference;
+  region = box/polygon + click; export single (default) or split; elevation manual batch; rework
+  PyInstaller now; collections/trips deferred. **Archives (`.zip`/`.kmz`) are opt-in**
+  (`--include-archives`); default index is loose `.gpx`/`.kml` to meet the <60 s target (real
+  corpus ~780 MB, 702 MB ZIP). Loader tolerates non-UTF-8 GPX and malformed KML without aborting.
 - **Blockers:** none
-- **Last verified:** 2026-11-29, `make test` green (109 passed, lint clean); real-collection
-  acceptance OK (default index 44.2 s < 60 s, read-only unchanged, incremental 0.05 s, dedup +
-  region query correct; 2 malformed files recorded as error).
+- **Last verified:** 2026-11-29, `make test` green (125 passed, lint clean); Phase 3 real-collection
+  acceptance OK (index 46.4 s, library 50 rows, map 70,341 features, rectangle draw selected 70,284
+  via `/api/region`, read-only stat+hashes unchanged; 2 malformed files recorded as error); Playwright
+  smoke ran with real Chromium.
 - **Context status:** clean

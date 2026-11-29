@@ -147,6 +147,55 @@ class TestWebApp(unittest.TestCase):
             self.assertEqual(len(payload["features"]), 1)
             self.assertEqual(payload["features"][0]["properties"]["kind"], "track")
 
+    def _seed_client(self, temp_dir):
+        settings = Settings(
+            data_dir=Path(temp_dir),
+            cache_dir=Path(temp_dir) / "cache",
+            open_browser=False,
+        )
+        source = Path(temp_dir) / "src"
+        source.mkdir()
+        gpx = GPX()
+        track = GPXTrack(name="Ridge")
+        segment = GPXTrackSegment()
+        segment.points.extend(
+            [
+                GPXTrackPoint(latitude=47.0, longitude=8.0),
+                GPXTrackPoint(latitude=47.1, longitude=8.1),
+            ]
+        )
+        track.segments.append(segment)
+        gpx.tracks.append(track)
+        (source / "ridge.gpx").write_text(gpx.to_xml(), encoding="utf-8")
+        database = WorkspaceDatabase(settings.workspace_path())
+        LibraryIndexer(database).index([source])
+        database.close()
+        return TestClient(create_app(settings))
+
+    def test_region_bbox_returns_matching_artifacts(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                response = client.post("/api/region", json={"bbox": [46.5, 7.5, 47.5, 8.5]})
+            self.assertEqual(response.status_code, 200)
+            payload = response.json()
+            self.assertEqual(payload["counts"]["track"], 1)
+            self.assertEqual(payload["counts"]["total"], 1)
+            self.assertEqual(len(payload["features"]["features"]), 1)
+
+    def test_region_disjoint_bbox_is_empty(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                response = client.post("/api/region", json={"bbox": [10.0, 10.0, 11.0, 11.0]})
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["counts"]["total"], 0)
+
+    def test_region_requires_bbox_or_polygon(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                response = client.post("/api/region", json={})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("error", response.json())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,16 @@
     <div id="map" aria-label="Map of indexed tracks, routes and waypoints"></div>
     <aside class="map-sidebar">
       <div class="panel">
+        <h2>Region</h2>
+        <div class="map-toolbar">
+          <button class="button" type="button" data-draw="rectangle">Rectangle</button>
+          <button class="button" type="button" data-draw="polygon">Polygon</button>
+          <button class="button" type="button" data-draw="finish" hidden>Finish</button>
+          <button class="button ghost" type="button" data-draw="clear">Clear</button>
+        </div>
+        <p class="muted" data-draw-hint>Draw a rectangle or polygon to select artifacts.</p>
+      </div>
+      <div class="panel">
         <h2>Selection</h2>
         <div id="selection-summary" class="selection-summary">
           <div class="stat"><dt>Tracks</dt><dd data-count="track">0</dd></div>

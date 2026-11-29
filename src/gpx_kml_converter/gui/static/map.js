@@ -1,7 +1,7 @@
 // MapLibre map for the local library: online vector tiles + GeoJSON overlays.
-// Tracks/routes render as lines, waypoints as points. Clicking a feature selects
-// and highlights it and shows its details. A minimal dark style is used as an
-// offline fallback when the online vector style cannot be loaded.
+// Tracks/routes render as lines, waypoints as points. Users can draw a rectangle
+// or polygon region; the server returns the intersecting artifacts, which are
+// highlighted and summarised. A minimal dark style is the offline fallback.
 (function () {
   "use strict";
 
@@ -32,8 +32,6 @@
 
   var usedFallback = false;
   map.on("error", function (event) {
-    // If the online style fails before it loads, fall back to a local dark canvas
-    // so the overlays remain usable offline.
     if (!usedFallback && !map.isStyleLoaded() && event && event.error) {
       usedFallback = true;
       map.setStyle(FALLBACK_STYLE);
@@ -41,6 +39,8 @@
   });
 
   var details = document.getElementById("feature-details");
+  var hint = document.querySelector("[data-draw-hint]");
+  var finishButton = document.querySelector('[data-draw="finish"]');
   var counts = {
     track: document.querySelector('[data-count="track"]'),
     route: document.querySelector('[data-count="route"]'),
@@ -48,7 +48,21 @@
     total: document.querySelector('[data-count="total"]'),
   };
 
-  function setCounts(features) {
+  // Drawing state.
+  var mode = null; // null | "rectangle" | "polygon"
+  var rectangleStart = null;
+  var rectangleRing = null;
+  var polygonVertices = [];
+
+  function setCounts(tally) {
+    Object.keys(counts).forEach(function (key) {
+      if (counts[key]) {
+        counts[key].textContent = tally[key] || 0;
+      }
+    });
+  }
+
+  function tallyFeatures(features) {
     var tally = { track: 0, route: 0, waypoint: 0, total: features.length };
     features.forEach(function (feature) {
       var kind = feature.properties && feature.properties.kind;
@@ -56,11 +70,7 @@
         tally[kind] += 1;
       }
     });
-    Object.keys(counts).forEach(function (key) {
-      if (counts[key]) {
-        counts[key].textContent = tally[key];
-      }
-    });
+    return tally;
   }
 
   function boundsOf(features) {
@@ -107,94 +117,295 @@
       (props.point_count ? "<br>" + props.point_count + " points" : "");
   }
 
-  function selectFeature(feature) {
-    map.getSource("selection").setData({
-      type: "FeatureCollection",
-      features: [feature],
-    });
-    showDetails(feature);
+  function setHint(text) {
+    if (hint) {
+      hint.textContent = text;
+    }
   }
 
-  map.on("load", function () {
-    fetch("/api/map/features?tolerance=" + encodeURIComponent(tolerance))
+  function emptyDraw() {
+    map.getSource("draw").setData({ type: "FeatureCollection", features: [] });
+  }
+
+  function setMode(next) {
+    mode = next;
+    polygonVertices = [];
+    rectangleStart = null;
+    if (finishButton) {
+      finishButton.hidden = next !== "polygon";
+    }
+    document.querySelectorAll("[data-draw]").forEach(function (button) {
+      button.classList.toggle("active", button.getAttribute("data-draw") === next);
+    });
+    if (next === "rectangle") {
+      map.getCanvas().style.cursor = "crosshair";
+      setHint("Click and drag to draw a rectangle.");
+    } else if (next === "polygon") {
+      map.getCanvas().style.cursor = "crosshair";
+      setHint("Click to add vertices; double-click or Finish to complete.");
+    } else {
+      map.getCanvas().style.cursor = "";
+    }
+  }
+
+  function applyRegion(payload) {
+    fetch("/api/region", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+      .then(function (response) {
+        return response.json().then(function (data) {
+          return { ok: response.ok, data: data };
+        });
+      })
+      .then(function (result) {
+        if (!result.ok) {
+          setHint("Region query failed: " + (result.data.error || "unknown error"));
+          return;
+        }
+        var data = result.data;
+        map.getSource("selection").setData(data.features);
+        setCounts(data.counts);
+        var bounds = boundsOf(data.features.features || []);
+        if (bounds) {
+          map.fitBounds(bounds, { padding: 60, maxZoom: 14 });
+        }
+        setHint(
+          data.counts.total +
+            " artifact(s) selected. Click a feature for details."
+        );
+      })
+      .catch(function (error) {
+        setHint("Region query failed: " + error);
+      });
+  }
+
+  function finishRectangle() {
+    var ring = rectangleRing;
+    rectangleStart = null;
+    rectangleRing = null;
+    setMode(null);
+    if (!ring) {
+      return;
+    }
+    var lats = ring.map(function (c) { return c[1]; });
+    var lons = ring.map(function (c) { return c[0]; });
+    var bbox = [Math.min.apply(null, lats), Math.min.apply(null, lons),
+                Math.max.apply(null, lats), Math.max.apply(null, lons)];
+    applyRegion({ bbox: bbox });
+  }
+
+  function finishPolygon() {
+    if (polygonVertices.length < 3) {
+      setHint("A polygon needs at least three vertices.");
+      return;
+    }
+    var ring = polygonVertices.map(function (c) { return [c[0], c[1]]; });
+    ring.push(ring[0]);
+    map.getSource("draw").setData({
+      type: "Feature",
+      geometry: { type: "Polygon", coordinates: [ring] },
+      properties: {},
+    });
+    var payload = { polygon: polygonVertices.map(function (c) { return [c[1], c[0]]; }) };
+    setMode(null);
+    applyRegion(payload);
+  }
+
+  function clearRegion() {
+    setMode(null);
+    emptyDraw();
+    map.getSource("selection").setData({ type: "FeatureCollection", features: [] });
+    setHint("Draw a rectangle or polygon to select artifacts.");
+    // Reload the full library overlays and counts.
+    loadLibrary();
+  }
+
+  var libraryFeatures = [];
+
+  function loadLibrary() {
+    return fetch("/api/map/features?tolerance=" + encodeURIComponent(tolerance))
       .then(function (response) {
         return response.json();
       })
       .then(function (collection) {
-        var features = collection.features || [];
-        setCounts(features);
-
-        map.addSource("artifacts", {
-          type: "geojson",
-          data: collection,
-        });
-        map.addSource("selection", {
-          type: "geojson",
-          data: { type: "FeatureCollection", features: [] },
-        });
-
-        map.addLayer({
-          id: "tracks-lines",
-          type: "line",
-          source: "artifacts",
-          filter: ["==", ["geometry-type"], "LineString"],
-          paint: { "line-color": "#6aa9ff", "line-width": 1.4, "line-opacity": 0.85 },
-        });
-        map.addLayer({
-          id: "waypoints-points",
-          type: "circle",
-          source: "artifacts",
-          filter: ["==", ["geometry-type"], "Point"],
-          paint: {
-            "circle-radius": 3.5,
-            "circle-color": "#f2c66d",
-            "circle-stroke-width": 1,
-            "circle-stroke-color": "#14161a",
-          },
-        });
-        map.addLayer({
-          id: "selection-line",
-          type: "line",
-          source: "selection",
-          filter: ["==", ["geometry-type"], "LineString"],
-          paint: { "line-color": "#ff8a8a", "line-width": 3 },
-        });
-        map.addLayer({
-          id: "selection-point",
-          type: "circle",
-          source: "selection",
-          filter: ["==", ["geometry-type"], "Point"],
-          paint: {
-            "circle-radius": 7,
-            "circle-color": "#ff8a8a",
-            "circle-stroke-width": 2,
-            "circle-stroke-color": "#14161a",
-          },
-        });
-
-        var bounds = boundsOf(features);
+        libraryFeatures = collection.features || [];
+        map.getSource("artifacts").setData(collection);
+        setCounts(tallyFeatures(libraryFeatures));
+        var bounds = boundsOf(libraryFeatures);
         if (bounds) {
           map.fitBounds(bounds, { padding: 40, maxZoom: 14 });
         }
+      });
+  }
 
-        ["tracks-lines", "waypoints-points"].forEach(function (layerId) {
-          map.on("click", layerId, function (event) {
-            if (event.features && event.features.length) {
-              selectFeature(event.features[0]);
-            }
-          });
-          map.on("mouseenter", layerId, function () {
-            map.getCanvas().style.cursor = "pointer";
-          });
-          map.on("mouseleave", layerId, function () {
-            map.getCanvas().style.cursor = "";
-          });
-        });
-      })
-      .catch(function (error) {
-        if (details) {
-          details.textContent = "Could not load map features: " + error;
+  function installDrawControls() {
+    document.querySelectorAll("[data-draw]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        var action = button.getAttribute("data-draw");
+        if (action === "clear") {
+          clearRegion();
+        } else if (action === "finish") {
+          finishPolygon();
+        } else {
+          setMode(action);
         }
       });
+    });
+  }
+
+  map.on("load", function () {
+    map.addSource("artifacts", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+    map.addSource("selection", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+    map.addSource("draw", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] },
+    });
+
+    map.addLayer({
+      id: "tracks-lines",
+      type: "line",
+      source: "artifacts",
+      filter: ["==", ["geometry-type"], "LineString"],
+      paint: { "line-color": "#6aa9ff", "line-width": 1.4, "line-opacity": 0.85 },
+    });
+    map.addLayer({
+      id: "waypoints-points",
+      type: "circle",
+      source: "artifacts",
+      filter: ["==", ["geometry-type"], "Point"],
+      paint: {
+        "circle-radius": 3.5,
+        "circle-color": "#f2c66d",
+        "circle-stroke-width": 1,
+        "circle-stroke-color": "#14161a",
+      },
+    });
+    map.addLayer({
+      id: "selection-line",
+      type: "line",
+      source: "selection",
+      filter: ["==", ["geometry-type"], "LineString"],
+      paint: { "line-color": "#ff8a8a", "line-width": 3 },
+    });
+    map.addLayer({
+      id: "selection-point",
+      type: "circle",
+      source: "selection",
+      filter: ["==", ["geometry-type"], "Point"],
+      paint: {
+        "circle-radius": 7,
+        "circle-color": "#ff8a8a",
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#14161a",
+      },
+    });
+    map.addLayer({
+      id: "draw-fill",
+      type: "fill",
+      source: "draw",
+      filter: ["==", ["geometry-type"], "Polygon"],
+      paint: { "fill-color": "#6aa9ff", "fill-opacity": 0.15 },
+    });
+    map.addLayer({
+      id: "draw-outline",
+      type: "line",
+      source: "draw",
+      filter: ["==", ["geometry-type"], "Polygon"],
+      paint: { "line-color": "#6aa9ff", "line-width": 2, "line-dasharray": [2, 1] },
+    });
+
+    loadLibrary().catch(function (error) {
+      if (details) {
+        details.textContent = "Could not load map features: " + error;
+      }
+    });
+    installDrawControls();
+
+    ["tracks-lines", "waypoints-points"].forEach(function (layerId) {
+      map.on("click", layerId, function (event) {
+        if (mode !== null) {
+          return;
+        }
+        if (event.features && event.features.length) {
+          showDetails(event.features[0]);
+        }
+      });
+      map.on("mouseenter", layerId, function () {
+        if (mode === null) {
+          map.getCanvas().style.cursor = "pointer";
+        }
+      });
+      map.on("mouseleave", layerId, function () {
+        if (mode === null) {
+          map.getCanvas().style.cursor = "";
+        }
+      });
+    });
+
+    // Rectangle drawing.
+    map.on("mousedown", function (event) {
+      if (mode !== "rectangle") {
+        return;
+      }
+      rectangleStart = [event.lngLat.lng, event.lngLat.lat];
+      map.dragPan.disable();
+    });
+    map.on("mousemove", function (event) {
+      if (mode !== "rectangle" || !rectangleStart) {
+        return;
+      }
+      var start = rectangleStart;
+      var end = [event.lngLat.lng, event.lngLat.lat];
+      var ring = [
+        [start[0], start[1]],
+        [end[0], start[1]],
+        [end[0], end[1]],
+        [start[0], end[1]],
+        [start[0], start[1]],
+      ];
+      rectangleRing = ring;
+      map.getSource("draw").setData({
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [ring] },
+        properties: {},
+      });
+    });
+    map.on("mouseup", function () {
+      if (mode !== "rectangle") {
+        return;
+      }
+      map.dragPan.enable();
+      finishRectangle();
+    });
+
+    // Polygon drawing.
+    map.on("click", function (event) {
+      if (mode !== "polygon") {
+        return;
+      }
+      polygonVertices.push([event.lngLat.lng, event.lngLat.lat]);
+      var ring = polygonVertices.slice();
+      ring.push(ring[0]);
+      map.getSource("draw").setData({
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [ring] },
+        properties: {},
+      });
+    });
+    map.on("dblclick", function (event) {
+      if (mode !== "polygon") {
+        return;
+      }
+      event.preventDefault();
+      finishPolygon();
+    });
   });
 })();

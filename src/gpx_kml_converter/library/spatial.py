@@ -159,14 +159,8 @@ def library_bounds(connection: sqlite3.Connection) -> BBox | None:
     return (row["min_lat"], row["min_lon"], row["max_lat"], row["max_lon"])
 
 
-def map_feature_collection(
-    connection: sqlite3.Connection,
-    bbox: BBox | None = None,
-    polygon: list[Coordinate] | None = None,
-    tolerance: float = 0.0,
-) -> dict:
-    """Return a GeoJSON FeatureCollection of the region's artifacts for the map."""
-    result = region_query(connection, bbox=bbox, polygon=polygon, simplify=tolerance)
+def region_feature_collection(result: RegionResult) -> dict:
+    """Build a GeoJSON FeatureCollection from a region query result."""
     features = []
     for kind, artifacts in (
         ("track", result.tracks),
@@ -201,3 +195,14 @@ def map_feature_collection(
             }
         )
     return {"type": "FeatureCollection", "features": features}
+
+
+def map_feature_collection(
+    connection: sqlite3.Connection,
+    bbox: BBox | None = None,
+    polygon: list[Coordinate] | None = None,
+    tolerance: float = 0.0,
+) -> dict:
+    """Return a GeoJSON FeatureCollection of the region's artifacts for the map."""
+    result = region_query(connection, bbox=bbox, polygon=polygon, simplify=tolerance)
+    return region_feature_collection(result)
