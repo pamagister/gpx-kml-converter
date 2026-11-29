@@ -324,6 +324,11 @@ table.data td.wrap {
   align-items: start;
 }
 
+.map-canvas {
+  position: relative;
+  min-width: 0;
+}
+
 #map {
   position: relative;
   height: 70vh;
@@ -332,6 +337,87 @@ table.data td.wrap {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
+}
+
+.map-region-toolbar {
+  position: absolute;
+  z-index: 3;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: calc(100% - 1.5rem);
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 2px 10px rgb(28 43 23 / 14%);
+}
+
+.map-region-toolbar .button {
+  padding: 0.3rem 0.55rem;
+  font-size: 0.85rem;
+}
+
+.map-region-toolbar select {
+  width: auto;
+  min-width: 8rem;
+  max-width: 12rem;
+  padding: 0.3rem 0.45rem;
+  font-size: 0.85rem;
+}
+
+.map-region-toolbar button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.region-manage {
+  position: relative;
+}
+
+.region-manage summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.region-manage summary::-webkit-details-marker {
+  display: none;
+}
+
+.region-manage-menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  display: none;
+  min-width: 7rem;
+  padding: 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 3px 12px rgb(28 43 23 / 18%);
+}
+
+.region-manage[open] .region-manage-menu {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.map-selection-hint {
+  position: absolute;
+  z-index: 2;
+  bottom: 0.65rem;
+  left: 0.75rem;
+  max-width: calc(100% - 1.5rem);
+  margin: 0;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  font-size: 0.8rem;
+  pointer-events: none;
 }
 
 .map-sidebar {
@@ -356,7 +442,8 @@ table.data td.wrap {
   gap: 0.5rem;
 }
 
-.map-toolbar .button.active {
+.map-toolbar .button.active,
+.map-region-toolbar .button.active {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -400,6 +487,11 @@ table.data td.wrap {
 @media (max-width: 900px) {
   .map-layout {
     grid-template-columns: 1fr;
+  }
+
+  .map-region-toolbar {
+    right: 0.5rem;
+    left: 0.5rem;
   }
 
   #map {

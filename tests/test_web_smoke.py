@@ -78,6 +78,25 @@ class TestWebSmoke(unittest.TestCase):
                 self.assertTrue(page.query_selector("#map"))
                 # MapLibre creates a canvas inside the container once it boots.
                 page.wait_for_selector("#map canvas", timeout=15000)
+                page.evaluate(
+                    """() => {
+                      window.GpxSelection.add([{kind: "track", id: 1}]);
+                      window.GpxSelection.add([
+                        {kind: "route", id: 2},
+                        {kind: "track", id: 1}
+                      ]);
+                    }"""
+                )
+                page.wait_for_function(
+                    'document.querySelector(\'[data-count="total"]\').textContent === "2"'
+                )
+                self.assertEqual(page.locator('[data-count="total"]').inner_text(), "2")
+                self.assertEqual(page.locator('[data-count="track"]').inner_text(), "1")
+                self.assertFalse(page.locator("[data-export-submit]").is_disabled())
+
+                page.locator('[data-draw="clear"]').click()
+                self.assertEqual(page.locator('[data-count="total"]').inner_text(), "0")
+                self.assertTrue(page.locator("[data-export-submit]").is_disabled())
             finally:
                 server.should_exit = True
 

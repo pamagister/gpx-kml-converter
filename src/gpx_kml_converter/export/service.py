@@ -9,6 +9,7 @@ duplicate files by default, and writes either one combined GPX file or two files
 from __future__ import annotations
 
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -21,10 +22,11 @@ from gpxpy.gpx import (
     GPXTrackSegment,
     GPXWaypoint,
 )
-from shapely import from_geojson
+from shapely import from_geojson, to_geojson
 from shapely.geometry import LineString, MultiLineString
 
 from gpx_kml_converter.library.dedup import duplicate_file_ids
+from gpx_kml_converter.library.selection import ArtifactRef, resolve_artifacts
 from gpx_kml_converter.library.spatial import BBox, Coordinate, region_query
 
 #: Export layouts: one combined file, or separate tracks and POI files.
@@ -90,6 +92,16 @@ def _iter_segments(geometry) -> list[list[tuple]]:
 def _point_elevation(coordinate: tuple) -> float | None:
     """Return the elevation stored as a third coordinate, if present."""
     return coordinate[2] if len(coordinate) > 2 else None
+
+
+def _simplify_artifact(artifact: dict, tolerance: float) -> dict:
+    """Return a line artifact with simplified geometry when requested."""
+    if not tolerance:
+        return artifact
+    simplified = dict(artifact)
+    geometry = from_geojson(simplified["geometry"])
+    simplified["geometry"] = to_geojson(geometry.simplify(tolerance, preserve_topology=True))
+    return simplified
 
 
 def _track_from_artifact(artifact: dict) -> GPXTrack:
@@ -173,9 +185,10 @@ def build_export(
     *,
     bbox: BBox | None = None,
     polygon: list[Coordinate] | None = None,
+    selected: Iterable[ArtifactRef] | None = None,
     output_dir: Path,
 ) -> ExportResult:
-    """Build GPX file(s) for the region and return a summary of what was written."""
+    """Build GPX file(s) for a region or explicit artifact selection."""
     options = options.normalized()
     if options.output_dir is not None:
         output_dir = options.output_dir
@@ -183,7 +196,25 @@ def build_export(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     started = time.monotonic()
-    region = region_query(connection, bbox=bbox, polygon=polygon, simplify=options.tolerance)
+    if selected is None:
+        region = region_query(connection, bbox=bbox, polygon=polygon, simplify=options.tolerance)
+        artifacts = [
+            (kind, artifact)
+            for kind, collection in (
+                ("track", region.tracks),
+                ("route", region.routes),
+                ("waypoint", region.waypoints),
+            )
+            for artifact in collection
+        ]
+    else:
+        selected_refs = list(selected)
+        if not selected_refs:
+            raise ValueError("Select at least one artifact to export.")
+        artifacts = [
+            (item["kind"], item)
+            for item in resolve_artifacts(connection, selected_refs, include_geometry=True)
+        ]
     duplicates = duplicate_file_ids(connection) if options.skip_duplicates else set()
 
     tracks: list[GPXTrack] = []
@@ -191,21 +222,21 @@ def build_export(
     waypoints: list[GPXWaypoint] = []
     skipped = 0
 
-    for artifact in region.tracks:
+    for kind, artifact in artifacts:
         if _is_duplicate(artifact, duplicates):
             skipped += 1
             continue
-        tracks.append(_track_from_artifact(artifact))
-    for artifact in region.routes:
-        if _is_duplicate(artifact, duplicates):
-            skipped += 1
-            continue
-        routes.append(_route_from_artifact(artifact))
-    for artifact in region.waypoints:
-        if _is_duplicate(artifact, duplicates):
-            skipped += 1
-            continue
-        waypoints.append(_waypoint_from_artifact(artifact))
+        line_artifact = (
+            _simplify_artifact(artifact, options.tolerance)
+            if selected is not None and kind in ("track", "route")
+            else artifact
+        )
+        if kind == "track":
+            tracks.append(_track_from_artifact(line_artifact))
+        elif kind == "route":
+            routes.append(_route_from_artifact(line_artifact))
+        else:
+            waypoints.append(_waypoint_from_artifact(artifact))
 
     files: list[Path] = []
     if options.mode == "combined":

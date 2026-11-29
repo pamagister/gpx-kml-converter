@@ -6,22 +6,37 @@
 <section class="panel">
   <h1>Map</h1>
   <p class="muted">
-    Tracks, routes and waypoints from your library. Click a feature to inspect it.
+    Select artifacts from the map or Library. Rectangle areas add complete intersecting artifacts.
   </p>
   <div class="map-layout" data-tolerance="{{ default_tolerance }}"
        data-map-style="{{ map_style }}">
-    <div id="map" aria-label="Map of indexed tracks, routes and waypoints"></div>
-    <aside class="map-sidebar">
-      <div class="panel">
-        <h2>Region</h2>
-        <div class="map-toolbar">
-          <button class="button" type="button" data-draw="rectangle">Rectangle</button>
-          <button class="button" type="button" data-draw="polygon">Polygon</button>
-          <button class="button" type="button" data-draw="finish" hidden>Finish</button>
-          <button class="button ghost" type="button" data-draw="clear">Clear</button>
-        </div>
-        <p class="muted" data-draw-hint>Draw a rectangle or polygon to select artifacts.</p>
+    <div class="map-canvas">
+      <div id="map" aria-label="Map of indexed tracks, routes and waypoints"></div>
+      <div class="map-region-toolbar" role="group" aria-label="Map selection tools">
+        <button class="button" type="button" data-draw="rectangle">Rectangle</button>
+        <select id="saved-region-select" aria-label="Saved regions">
+          <option value="">Saved regions</option>
+        </select>
+        <button class="button" type="button" data-region-action="apply" disabled>Apply</button>
+        <button class="button" type="button" data-region-action="save" disabled>Save</button>
+        <details class="region-manage">
+          <summary class="button ghost">Manage</summary>
+          <div class="region-manage-menu">
+            <button class="button ghost" type="button" data-region-action="rename" disabled>
+              Rename
+            </button>
+            <button class="button ghost" type="button" data-region-action="delete" disabled>
+              Delete
+            </button>
+          </div>
+        </details>
+        <button class="button ghost" type="button" data-draw="clear">Clear</button>
       </div>
+      <p class="map-selection-hint muted" data-draw-hint>
+        Draw a rectangle to add artifacts; click individual features to toggle them.
+      </p>
+    </div>
+    <aside class="map-sidebar">
       <div class="panel">
         <h2>Selection</h2>
         <div id="selection-summary" class="selection-summary">
@@ -29,11 +44,12 @@
           <div class="stat"><dt>Routes</dt><dd data-count="route">0</dd></div>
           <div class="stat"><dt>Waypoints</dt><dd data-count="waypoint">0</dd></div>
           <div class="stat"><dt>Features</dt><dd data-count="total">0</dd></div>
+          <div class="stat"><dt>Distance</dt><dd data-count="distance">0 km</dd></div>
         </div>
       </div>
       <div class="panel">
         <h2>Details</h2>
-        <p id="feature-details" class="muted">No feature selected.</p>
+        <p id="feature-details" class="muted" aria-live="polite">No artifact focused.</p>
       </div>
       <div class="panel">
         <h2>Export</h2>
@@ -58,14 +74,17 @@
             <input id="export-skip" name="skip_duplicates" type="checkbox" checked>
             Skip duplicates
           </label>
-          <button class="button primary" type="submit">Export region</button>
+          <button class="button primary" type="submit" data-export-submit disabled>
+            Export selection
+          </button>
         </form>
-        <p class="muted" data-export-hint>Draw a region, then export it.</p>
+        <p class="muted" data-export-hint>Select artifacts from the map or Library.</p>
         <div data-export-results></div>
       </div>
     </aside>
   </div>
 </section>
 <script src="/static/maplibre-gl.js"></script>
+<script src="/static/selection-state.js"></script>
 <script src="/static/map.js" defer></script>
 {% endblock %}

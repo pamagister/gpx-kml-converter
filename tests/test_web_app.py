@@ -235,6 +235,23 @@ class TestWebApp(unittest.TestCase):
                 self.assertEqual(filtered.status_code, 200)
                 self.assertEqual(filtered.json()["items"], [{"kind": "track", "id": track_id}])
 
+                exported = client.post(
+                    "/api/export",
+                    json={
+                        "items": [{"kind": "track", "id": track_id}],
+                        "mode": "combined",
+                        "skip_duplicates": False,
+                    },
+                )
+                self.assertEqual(exported.status_code, 200)
+                self.assertEqual(exported.json()["counts"]["track"], 1)
+                stale_export = client.post(
+                    "/api/export",
+                    json={"items": [{"kind": "track", "id": 999999}]},
+                )
+                self.assertEqual(stale_export.status_code, 400)
+                self.assertIn("no longer available", stale_export.json()["error"])
+
     def test_region_requires_bbox_or_polygon(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             with self._seed_client(temp_dir) as client:

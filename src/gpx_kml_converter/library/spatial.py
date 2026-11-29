@@ -176,7 +176,9 @@ def region_feature_collection(result: RegionResult) -> dict:
                         "file_id": artifact["file_id"],
                         "kind": kind,
                         "name": artifact["name"],
+                        "description": artifact["description"],
                         "point_count": artifact["point_count"],
+                        "distance_m": artifact["distance_m"],
                     },
                 }
             )
@@ -190,6 +192,7 @@ def region_feature_collection(result: RegionResult) -> dict:
                     "file_id": artifact["file_id"],
                     "kind": "waypoint",
                     "name": artifact["name"],
+                    "description": artifact["description"],
                     "symbol": artifact["symbol"],
                 },
             }

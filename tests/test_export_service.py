@@ -8,6 +8,7 @@ from gpxpy.gpx import GPX, GPXTrack, GPXTrackPoint, GPXTrackSegment, GPXWaypoint
 from gpx_kml_converter.db.schema import WorkspaceDatabase
 from gpx_kml_converter.export.service import ExportOptions, build_export
 from gpx_kml_converter.library.indexer import LibraryIndexer
+from gpx_kml_converter.library.selection import ArtifactRef
 from gpx_kml_converter.library.spatial import library_bounds
 
 
@@ -119,6 +120,53 @@ class TestExportService(unittest.TestCase):
             reparsed = gpxpy.parse(result.files[0].read_text(encoding="utf-8"))
             self.assertEqual(len(reparsed.tracks), 1)
             self.assertEqual(reparsed.tracks[0].name, "Ridge")
+            database.close()
+
+    def test_explicit_selection_exports_only_requested_artifact(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = _seed_library(temp_dir)
+            connection = database.connect()
+            track_ids = [
+                row["id"] for row in connection.execute("SELECT id FROM tracks ORDER BY id")
+            ]
+            result = build_export(
+                connection,
+                ExportOptions(mode="combined", skip_duplicates=False),
+                selected=[ArtifactRef("track", track_ids[1])],
+                output_dir=Path(temp_dir) / "selected",
+            )
+            parsed = gpxpy.parse(result.files[0].read_text(encoding="utf-8"))
+            self.assertEqual(result.tracks, 1)
+            self.assertEqual(len(parsed.tracks), 1)
+            database.close()
+
+    def test_explicit_selection_applies_simplification(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = _seed_library(temp_dir)
+            connection = database.connect()
+            track_id = connection.execute("SELECT id FROM tracks ORDER BY id LIMIT 1").fetchone()[
+                "id"
+            ]
+            result = build_export(
+                connection,
+                ExportOptions(mode="combined", tolerance=1.0, skip_duplicates=False),
+                selected=[ArtifactRef("track", track_id)],
+                output_dir=Path(temp_dir) / "selected",
+            )
+            parsed = gpxpy.parse(result.files[0].read_text(encoding="utf-8"))
+            self.assertEqual(len(parsed.tracks[0].segments[0].points), 2)
+            database.close()
+
+    def test_explicit_empty_selection_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = _seed_library(temp_dir)
+            with self.assertRaisesRegex(ValueError, "at least one artifact"):
+                build_export(
+                    database.connect(),
+                    ExportOptions(),
+                    selected=[],
+                    output_dir=Path(temp_dir) / "selected",
+                )
             database.close()
 
     def test_invalid_mode_rejected(self):

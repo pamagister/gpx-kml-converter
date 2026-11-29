@@ -7,20 +7,31 @@ crafted filename cannot escape it.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from gpx_kml_converter.export.service import ExportOptions, build_export
+from gpx_kml_converter.library.selection import ArtifactRef
 
 router = APIRouter()
 
 
+class ExportArtifactRequest(BaseModel):
+    """One selected artifact to include in a GPX export."""
+
+    kind: Literal["track", "route", "waypoint"]
+    id: int = Field(gt=0)
+
+
 class ExportRequest(BaseModel):
-    """A region plus export options, as posted from the map page."""
+    """A selected artifact set or region plus export options."""
 
     bbox: tuple[float, float, float, float] | None = None
     polygon: list[tuple[float, float]] | None = None
+    items: list[ExportArtifactRequest] | None = None
     mode: str = "combined"
     tolerance: float = 0.0
     skip_duplicates: bool = True
@@ -44,11 +55,17 @@ def export(request: Request, body: ExportRequest) -> JSONResponse:
             skip_duplicates=body.skip_duplicates,
             name=body.name,
         )
+        selected = (
+            [ArtifactRef(kind=item.kind, id=item.id) for item in body.items]
+            if body.items is not None
+            else None
+        )
         result = build_export(
             connection,
             options,
             bbox=body.bbox,
             polygon=body.polygon,
+            selected=selected,
             output_dir=settings.export_dir(),
         )
     except ValueError as error:
