@@ -1,6 +1,7 @@
 """Loading GPX and KML data, including supported files inside ZIP archives."""
 
 import logging
+import re
 import traceback
 import zipfile
 from dataclasses import dataclass
@@ -96,16 +97,30 @@ class GeoFileManager:
         return extracted_files
 
     def _load_gpx_file(self, gpx_path: Path) -> GPX | None:
-        """Load and parse a GPX file."""
+        """Load and parse a GPX file, tolerating non-UTF-8 encodings."""
         try:
             with gpx_path.open("r", encoding="utf-8") as file:
                 gpx_data = gpxpy.parse(file)
                 self.logger.info(f"Successfully loaded GPX file: {gpx_path.name}")
                 return gpx_data
+        except UnicodeDecodeError:
+            # Some devices export ISO-8859-1 (or similar) despite the XML
+            # declaration; fall back to a lenient decode with the declaration
+            # stripped so the parser does not re-apply a wrong encoding.
+            try:
+                text = gpx_path.read_bytes().decode("latin-1")
+                text = re.sub(r"^\s*<\?xml[^>]*\?>", "", text, count=1)
+                gpx_data = gpxpy.parse(text)
+                self.logger.info(f"Successfully loaded non-UTF-8 GPX file: {gpx_path.name}")
+                return gpx_data
+            except Exception as error:
+                self.logger.error(f"Error loading GPX file {gpx_path.name}: {error}")
+                self.logger.debug(f"Full traceback:\n{traceback.format_exc()}")
+                return None
         except GPXXMLSyntaxException as error:
             self.logger.error(f"Error parsing GPX file {gpx_path.name}: {error}")
             return None
-        except (OSError, UnicodeError, ValueError) as error:
+        except Exception as error:
             self.logger.error(f"Error loading GPX file {gpx_path.name}: {error}")
             self.logger.debug(f"Full traceback:\n{traceback.format_exc()}")
             return None
@@ -117,13 +132,13 @@ class GeoFileManager:
             return None
 
         try:
-            parsed_kml = kml.KML.parse(kml_path)
+            parsed_kml = kml.KML.parse(kml_path, validate=False)
             gpx = gpxpy.gpx.GPX()
             for feature in parsed_kml.features:
                 self._process_kml_feature(feature, gpx)
             self.logger.info(f"Successfully loaded and converted KML file {kml_path.name} to GPX.")
             return gpx
-        except (OSError, ValueError, TypeError, AttributeError) as error:
+        except Exception as error:
             self.logger.error(f"Error loading or converting KML file {kml_path.name}: {error}")
             self.logger.debug(f"Full traceback:\n{traceback.format_exc()}")
             return None
@@ -169,7 +184,7 @@ class GeoFileManager:
             all_files_to_process: list[tuple[Path, Path, FileOrigin]] = []
 
             for index, path in enumerate(file_paths):
-                if path.suffix.lower() == ".zip":
+                if path.suffix.lower() in (".zip", ".kmz"):
                     for extracted_path, origin in self._extract_gpx_kml_from_zip(
                         path, temp_dir / f"archive_{index}"
                     ):
