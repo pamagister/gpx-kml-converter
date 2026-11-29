@@ -171,17 +171,20 @@ skeleton before any feature work.
 **Phase gate:** App boots, schema stable, settings/paths resolved; later phases build on it.
 Then run the auto-compaction step (§4.0) before starting Phase 2.
 
-### Phase 2: Library indexing, deduplication and spatial queries (backend)
+### Phase 2: Library indexing, deduplication and spatial queries (backend) [x]
 
 **Objective:** Fill the DB from real files and answer region/dedup queries efficiently.
 
-- [ ] P2-W01: Scan + parse (reuse `core/file_loader`) into DB; `source_roots` + `files` batch
-  inserts in one transaction; parse status/error capture.
-- [ ] P2-W02: SHA-256 content hashing + exact-duplicate detection (canonical + duplicates).
-- [ ] P2-W03: Geometry signatures + near-duplicate grouping (flagged, never deleted).
-- [ ] P2-W04: Spatial index (bbox + R*Tree/bbox index) and region query service
+- [x] P2-W01: Scan + parse (reuse `core/file_loader`) into DB; `source_roots` + `files` batch
+  inserts in one transaction; parse status/error capture. Loader hardened for non-UTF-8 GPX
+  (ISO-8859-1 fallback) and non-crashing KML parsing (`validate=False`).
+- [x] P2-W02: SHA-256 content hashing + exact-duplicate detection (canonical + duplicates).
+- [x] P2-W03: Geometry signatures + near-duplicate grouping (flagged, never deleted).
+- [x] P2-W04: Spatial index (bbox + R*Tree/bbox index) and region query service
   (bbox/polygon intersection via shapely); simplified-geometry endpoint for the map.
-- [ ] P2-W05: `index` CLI command with incremental re-scan (skip unchanged by mtime+size+hash).
+- [x] P2-W05: `index` CLI command with incremental re-scan (skip unchanged by mtime+size+hash).
+  Archives (`.zip`/`.kmz`) are **opt-in** via `--include-archives`; default indexes loose
+  `.gpx`/`.kml` for speed (decision: real corpus is ~780 MB, 702 MB of it ZIP archives).
 
 **Acceptance criteria**
 - Indexing `/home/paul/Dokumente/Reisen/` (read-only) succeeds; file/track/route/POI counts
@@ -190,6 +193,12 @@ Then run the auto-compaction step (§4.0) before starting Phase 2.
 - Region query returns the expected artifacts for a known bbox; initial index < ~60 s,
   re-scan of unchanged data only a few seconds.
 - Unit tests for hashing, dedup grouping, and region intersection.
+
+**Measured (2026-11-29, default loose-file index):** 879 files seen, 877 ok, 2 genuinely
+malformed files recorded as `error`; 2469 tracks / 67876 waypoints; initial index **44.2 s**
+(< 60 s), incremental re-scan **0.05 s**; read-only verified (stat + sampled SHA-256 unchanged);
+dedup 2 exact groups + 255 near groups; full-bounds region query 2465 tracks / 67876 waypoints.
+Archives (opt-in) measured separately at ~472 s for the full 780 MB corpus.
 
 **Phase gate:** Library data is queryable and performant; UI can be built on top.
 Then run the auto-compaction step (§4.0) before starting Phase 3.
@@ -293,18 +302,25 @@ Use only known repo commands: `make lint`, `make test`, `make fmt`, `make syncdo
 - **Mode:** autopilot (auto-compaction after each phase via
   `opencode api post /api/session/$OPENCODE_SESSION_ID/compact --data '{}'`, see §4.0)
 - **Plan:** `plan.md`
-- **Completed:** Phase 1 (P1-W01..W04) — foundation, DB schema, FastAPI app, typer CLI; `make test` green (81 passed)
-- **Active:** P2-W01 `[-]`
-- **Next:** P2-W01
-- **Relevant files:** `src/gpx_kml_converter/appdata.py`, `config/settings.py`, `db/schema.py`,
-  `gui/app.py`, `gui/routes/`, `cli/app.py`, `cli/commands/`, `launcher.py`, `tests/test_db.py`,
-  `tests/test_settings.py`, `tests/test_web_app.py`; reference `src/photo_composition_designer/`.
+- **Completed:** Phase 1 (P1-W01..W04) — foundation, DB schema, FastAPI app, typer CLI; Phase 2
+  (P2-W01..W05) — scan/index, hashing, exact+near dedup, spatial region queries, `index` CLI;
+  `make test` green (109 passed).
+- **Active:** none
+- **Next:** Phase 3 (P3-W01: dark design system + base template; then library browser, map, region draw)
+- **Relevant files:** `src/gpx_kml_converter/geo/` (bbox, geojson), `library/` (scan, signatures,
+  indexer, dedup, spatial), `cli/commands/index.py`, `cli/app.py`, `core/file_loader.py` (hardened),
+  `tests/test_geo.py`, `tests/test_library_indexer.py`, `tests/test_library_dedup.py`,
+  `tests/test_library_spatial.py`, `tests/test_index_cli.py`; reference `src/photo_composition_designer/`.
 - **Decisions:** additive migration — old tkinter GUI + config-cli-gui kept until Phase 5 to keep
   the tree green; new web/CLI/settings built alongside. Web UI + CLI on FastAPI/SQLite; vector
   tiles online (OpenFreeMap) with NE-50m offline fallback; exact+near dedup (flag, no delete);
   geometry in DB, files by reference; region = box/polygon + click; export single (default) or
-  split; elevation manual batch; rework PyInstaller now; collections/trips deferred.
+  split; elevation manual batch; rework PyInstaller now; collections/trips deferred. **Archives
+  (`.zip`/`.kmz`) are opt-in** (`--include-archives`); default index is loose `.gpx`/`.kml` to
+  meet the <60 s target (real corpus ~780 MB, 702 MB ZIP). Loader tolerates non-UTF-8 GPX and
+  malformed KML without aborting the batch.
 - **Blockers:** none
-- **Last verified:** 2026-11-28, `make test` green (81 passed, lint clean); web server boots and
-  serves /health (schema v1), /library and / redirect; `gpx-kml-converter doctor`/`--help` work.
+- **Last verified:** 2026-11-29, `make test` green (109 passed, lint clean); real-collection
+  acceptance OK (default index 44.2 s < 60 s, read-only unchanged, incremental 0.05 s, dedup +
+  region query correct; 2 malformed files recorded as error).
 - **Context status:** clean
