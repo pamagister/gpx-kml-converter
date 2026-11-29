@@ -1,0 +1,68 @@
+{% set base_query = "?q=" ~ (filter.query | urlencode) ~ "&parse_status=" ~ (filter.parse_status | urlencode) ~ "&ext=" ~ (filter.ext | urlencode) %}
+<div class="table-wrap">
+  <table class="data">
+    <thead>
+      <tr>
+        <th>File</th>
+        <th>Type</th>
+        <th>Status</th>
+        <th>Tracks</th>
+        <th>Routes</th>
+        <th>POIs</th>
+        <th>Bounds</th>
+        <th>Flags</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for file in files %}
+      <tr>
+        <td class="wrap" title="{{ file.relative_path }}">{{ file.filename }}</td>
+        <td><span class="badge">{{ file.ext }}</span></td>
+        <td>
+          {% if file.parse_status == 'ok' %}
+          <span class="badge ok">ok</span>
+          {% elif file.parse_status == 'error' %}
+          <span class="badge danger">error</span>
+          {% else %}
+          <span class="badge">{{ file.parse_status }}</span>
+          {% endif %}
+        </td>
+        <td>{{ file.track_count }}</td>
+        <td>{{ file.route_count }}</td>
+        <td>{{ file.waypoint_count }}</td>
+        <td class="muted">
+          {% if file.bbox_min_lat is not none %}
+          {{ "%.4f"|format(file.bbox_min_lat) }}, {{ "%.4f"|format(file.bbox_min_lon) }}
+          &rarr; {{ "%.4f"|format(file.bbox_max_lat) }}, {{ "%.4f"|format(file.bbox_max_lon) }}
+          {% else %}
+          &mdash;
+          {% endif %}
+        </td>
+        <td>
+          {% if file.is_exact_duplicate %}
+          <span class="badge warn" title="Exact duplicate content">duplicate</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="8" class="muted">No files match the current filter.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="pager">
+  <span>{{ total }} file{{ "" if total == 1 else "s" }} &middot; page {{ page }} of {{ page_count }}</span>
+  {% if has_prev %}
+  <a class="button ghost" href="{{ base_query }}&page={{ prev_page }}"
+     hx-get="{{ base_query }}&page={{ prev_page }}" hx-target="#file-results"
+     hx-push-url="false">&larr; Prev</a>
+  {% endif %}
+  {% if has_next %}
+  <a class="button ghost" href="{{ base_query }}&page={{ next_page }}"
+     hx-get="{{ base_query }}&page={{ next_page }}" hx-target="#file-results"
+     hx-push-url="false">Next &rarr;</a>
+  {% endif %}
+</div>

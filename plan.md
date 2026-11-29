@@ -208,7 +208,7 @@ Then run the auto-compaction step (§4.0) before starting Phase 3.
 **Objective:** Deliver the dark, modern browsing + map experience.
 
 - [-] P3-W01: Dark design system CSS (port reference tokens) + base template + nav + shutdown.
-- [ ] P3-W02: Library page — server-side list/search/filter of files and artifacts via htmx
+- [-] P3-W02: Library page — server-side list/search/filter of files and artifacts via htmx
   partials (counts, bbox, duplicate badges).
 - [ ] P3-W03: MapLibre map page — online vector tiles + GeoJSON overlays for tracks/routes/POIs;
   click to select; fit-to-data.

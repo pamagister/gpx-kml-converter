@@ -3,8 +3,8 @@
 <section class="panel">
   <h1>Library</h1>
   <p class="muted">
-    Your GPX/KML collection is indexed in a local SQLite library. The full
-    browser and map arrive in an upcoming phase.
+    Your GPX/KML collection is indexed in a local SQLite library. Search and
+    filter below; originals stay in place and are never modified.
   </p>
   <dl class="stat-grid">
     {% for key, value in stats.items() %}
@@ -14,5 +14,42 @@
     </div>
     {% endfor %}
   </dl>
+</section>
+
+<section class="panel">
+  <form class="toolbar"
+        hx-get="/library/files"
+        hx-target="#file-results"
+        hx-trigger="submit, change, keyup changed delay:300ms from:input[name='q']"
+        hx-include="this">
+    <div class="field" style="flex: 1 1 18rem;">
+      <label for="q">Search</label>
+      <input id="q" type="search" name="q" value="{{ filter.query }}"
+             placeholder="filename or path" autocomplete="off">
+    </div>
+    <div class="field">
+      <label for="parse_status">Status</label>
+      <select id="parse_status" name="parse_status">
+        <option value="">Any</option>
+        {% for status in parse_statuses %}
+        <option value="{{ status }}" {% if status == filter.parse_status %}selected{% endif %}>{{ status }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="ext">Type</label>
+      <select id="ext" name="ext">
+        <option value="">Any</option>
+        {% for extension in extensions %}
+        <option value="{{ extension }}" {% if extension == filter.ext %}selected{% endif %}>{{ extension }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button class="button" type="submit">Filter</button>
+  </form>
+
+  <div id="file-results">
+    {% include "library_files.html" %}
+  </div>
 </section>
 {% endblock %}
