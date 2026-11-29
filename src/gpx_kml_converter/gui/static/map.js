@@ -53,6 +53,11 @@
   var rectangleStart = null;
   var rectangleRing = null;
   var polygonVertices = [];
+  var currentRegion = null; // last applied region payload: { bbox } or { polygon }
+
+  var exportForm = document.getElementById("export-form");
+  var exportHint = document.querySelector("[data-export-hint]");
+  var exportResults = document.querySelector("[data-export-results]");
 
   function setCounts(tally) {
     Object.keys(counts).forEach(function (key) {
@@ -149,6 +154,7 @@
   }
 
   function applyRegion(payload) {
+    currentRegion = payload;
     fetch("/api/region", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -215,6 +221,7 @@
 
   function clearRegion() {
     setMode(null);
+    currentRegion = null;
     emptyDraw();
     map.getSource("selection").setData({ type: "FeatureCollection", features: [] });
     setHint("Draw a rectangle or polygon to select artifacts.");
@@ -253,6 +260,93 @@
         }
       });
     });
+  }
+
+  function setExportHint(text) {
+    if (exportHint) {
+      exportHint.textContent = text;
+    }
+  }
+
+  function renderExport(result) {
+    if (!exportResults) {
+      return;
+    }
+    if (result.error) {
+      exportResults.innerHTML = '<p class="error">' + result.error + "</p>";
+      return;
+    }
+    var parts = [];
+    parts.push(
+      '<p class="muted">' +
+        result.counts.total +
+        " artifact(s), " +
+        result.skipped_duplicates +
+        " duplicate(s) skipped.</p>"
+    );
+    if (result.files.length) {
+      parts.push('<ul class="download-list">');
+      result.files.forEach(function (file) {
+        parts.push(
+          '<li><a href="' +
+            file.url +
+            '" download>' +
+            file.name +
+            "</a> " +
+            '<span class="muted">(' +
+            file.size +
+            " bytes)</span></li>"
+        );
+      });
+      parts.push("</ul>");
+    } else {
+      parts.push('<p class="muted">Nothing to export for this region.</p>');
+    }
+    exportResults.innerHTML = parts.join("");
+  }
+
+  function submitExport(event) {
+    event.preventDefault();
+    if (!currentRegion) {
+      setExportHint("Draw a region first.");
+      return;
+    }
+    var elements = exportForm.elements;
+    var body = Object.assign({}, currentRegion, {
+      mode: elements["mode"].value,
+      tolerance: parseFloat(elements["tolerance"].value) || 0,
+      skip_duplicates: elements["skip_duplicates"].checked,
+      name: elements["name"].value || "export",
+    });
+    setExportHint("Exporting...");
+    fetch("/api/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+      .then(function (response) {
+        return response.json().then(function (data) {
+          return { ok: response.ok, data: data };
+        });
+      })
+      .then(function (result) {
+        if (!result.ok) {
+          setExportHint("Export failed: " + (result.data.error || "unknown error"));
+          renderExport(result.data);
+          return;
+        }
+        setExportHint("Export complete.");
+        renderExport(result.data);
+      })
+      .catch(function (error) {
+        setExportHint("Export failed: " + error);
+      });
+  }
+
+  function installExportControls() {
+    if (exportForm) {
+      exportForm.addEventListener("submit", submitExport);
+    }
   }
 
   map.on("load", function () {
@@ -328,6 +422,7 @@
       }
     });
     installDrawControls();
+    installExportControls();
 
     ["tracks-lines", "waypoints-points"].forEach(function (layerId) {
       map.on("click", layerId, function (event) {

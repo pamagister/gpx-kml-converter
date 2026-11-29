@@ -228,21 +228,27 @@ unchanged). Playwright smoke test ran with real Chromium (library + map canvas +
 **Phase gate:** End-to-end browse + region selection works against real data.
 Then run the auto-compaction step (§4.0) before starting Phase 4.
 
-### Phase 4: Export and elevation
+### Phase 4: Export and elevation [x]
 
 **Objective:** Produce compact GPX/POI exports and the manual elevation action.
 
-- [ ] P4-W01: Export service — build GPX from selection, simplify (tolerance), single combined
+- [x] P4-W01: Export service — build GPX from selection, simplify (tolerance), single combined
   (default) or two files (tracks + POIs); skip duplicates by default (toggle).
-- [ ] P4-W02: Export UI — options (combined/split, tolerance, output dir), progress, download.
-- [ ] P4-W03: "Add missing elevation data" batch action (SRTM) over imported data with progress.
-- [ ] P4-W04: `export` and `elevate` CLI commands.
+- [x] P4-W02: Export UI — options (combined/split, tolerance, output dir), progress, download.
+- [x] P4-W03: "Add missing elevation data" batch action (SRTM) over imported data with progress.
+- [x] P4-W04: `export` and `elevate` CLI commands.
 
 **Acceptance criteria**
 - Export produces valid GPX for both combined and split modes; output re-imports cleanly.
 - Simplification tolerance is honored; duplicates skipped by default.
 - Elevation action fills missing values and persists them; source files untouched.
 - Tests cover export composition, tolerance, and elevation application (mocked provider).
+
+**Measured (2026-11-29, real collection, read-only):** index 60.4 s (877 ok, 2 malformed);
+combined export = 1 file (2,465 tracks / 67,768 waypoints, **108** duplicate artifacts skipped);
+split export = `export_tracks.gpx` + `export_pois.gpx`; tolerance honored (716,606 → 135,930
+points at 0.001°); elevation filled 39,415 waypoints + 2,465 tracks (756,021 points), idempotent
+re-run filled 0; read-only verified (stat + sampled SHA-256 unchanged).
 
 **Phase gate:** Core user goal (region → compact GPX/POI) is fully functional.
 Then run the auto-compaction step (§4.0) before starting Phase 5.
@@ -311,26 +317,34 @@ Use only known repo commands: `make lint`, `make test`, `make fmt`, `make syncdo
   (P2-W01..W05) — scan/index, hashing, exact+near dedup, spatial region queries, `index` CLI;
   Phase 3 (P3-W01..W04) — dark design system + nav, library browser (search/filter/paginate via
   htmx), MapLibre map page (online tiles + GeoJSON overlays + click select), region draw →
-  server region query + selection summary. `make test` green (125 passed).
+  server region query + selection summary; Phase 4 (P4-W01..W04) — export service (combined/split,
+  tolerance, skip duplicates), export panel on the map page + `/api/export` + download, SRTM
+  elevation batch (waypoints + 3D track/route geometry, idempotent), `export`/`elevate` CLI.
+  `make test` green (144 passed).
 - **Active:** none
-- **Next:** Phase 4 (P4-W01 export service; P4-W02 export UI; P4-W03 SRTM elevation batch;
-  P4-W04 `export`/`elevate` CLI)
-- **Relevant files:** `gui/` (app, routes/{health,library,map}, templates/{base,library,
-  library_files,map}, static/{style.css,map.js,maplibre-gl.*}); `library/` (scan, signatures,
-  indexer, dedup, spatial, catalog); `geo/`; `cli/commands/index.py`; `tests/test_web_app.py`,
-  `tests/test_web_smoke.py` (Playwright, skipped w/o browsers), `tests/test_library_catalog.py`,
-  `tests/test_library_spatial.py`; reference `src/photo_composition_designer/`.
+- **Next:** Phase 5 (P5-W01 PyInstaller targets; P5-W02 docs → `make syncdocs`; P5-W03 remove
+  tkinter + `config-cli-gui`, deptry; P5-W04 performance validation + final test pass)
+- **Relevant files:** `gui/` (app, routes/{health,library,map,export}, templates/{base,library,
+  library_files,map}, static/{style.css,map.js,maplibre-gl.*}); `export/service.py`;
+  `library/` (scan, signatures, indexer, dedup, spatial, catalog, elevation); `geo/`;
+  `cli/commands/{index,export,elevate}.py`; `tests/test_web_app.py`, `tests/test_web_smoke.py`
+  (Playwright, skipped w/o browsers), `tests/test_export_service.py`,
+  `tests/test_library_elevation.py`, `tests/test_export_cli.py`, `tests/test_library_spatial.py`;
+  reference `src/photo_composition_designer/`.
 - **Decisions:** additive migration — old tkinter GUI + config-cli-gui kept until Phase 5 to keep
   the tree green; new web/CLI/settings built alongside. Web UI + CLI on FastAPI/SQLite; vector
   tiles online (OpenFreeMap dark) with a local dark-canvas offline fallback; MapLibre vendored
   locally (local-first); exact+near dedup (flag, no delete); geometry in DB, files by reference;
-  region = box/polygon + click; export single (default) or split; elevation manual batch; rework
-  PyInstaller now; collections/trips deferred. **Archives (`.zip`/`.kmz`) are opt-in**
-  (`--include-archives`); default index is loose `.gpx`/`.kml` to meet the <60 s target (real
-  corpus ~780 MB, 702 MB ZIP). Loader tolerates non-UTF-8 GPX and malformed KML without aborting.
+  region = box/polygon + click; export single combined (default) or split (tracks + POIs), skip
+  exact-duplicate files by default; elevation stored as 3D GeoJSON z (no schema change) and
+  waypoint `ele`, idempotent; elevation manual batch; rework PyInstaller now; collections/trips
+  deferred. **Archives (`.zip`/`.kmz`) are opt-in** (`--include-archives`); default index is loose
+  `.gpx`/`.kml` to meet the <60 s target (real corpus ~780 MB, 702 MB ZIP). Loader tolerates
+  non-UTF-8 GPX and malformed KML without aborting.
 - **Blockers:** none
-- **Last verified:** 2026-11-29, `make test` green (125 passed, lint clean); Phase 3 real-collection
-  acceptance OK (index 46.4 s, library 50 rows, map 70,341 features, rectangle draw selected 70,284
-  via `/api/region`, read-only stat+hashes unchanged; 2 malformed files recorded as error); Playwright
-  smoke ran with real Chromium.
+- **Last verified:** 2026-11-29, `make test` green (144 passed, lint clean); Phase 4 real-collection
+  acceptance OK (index 60.4 s; combined export 2,465 tracks / 67,768 waypoints, 108 duplicate
+  artifacts skipped; split = 2 files; tolerance 716,606 → 135,930 points; elevation filled 39,415
+  waypoints + 2,465 tracks / 756,021 points, idempotent re-run 0; read-only stat+hashes unchanged;
+  2 malformed files recorded as error).
 - **Context status:** clean

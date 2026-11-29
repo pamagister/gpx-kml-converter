@@ -196,6 +196,34 @@ class TestWebApp(unittest.TestCase):
             self.assertEqual(response.status_code, 400)
             self.assertIn("error", response.json())
 
+    def test_export_returns_download_links(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                response = client.post(
+                    "/api/export",
+                    json={"bbox": [46.5, 7.5, 47.5, 8.5], "mode": "combined"},
+                )
+                self.assertEqual(response.status_code, 200)
+                payload = response.json()
+                self.assertEqual(len(payload["files"]), 1)
+                download = client.get(payload["files"][0]["url"])
+            self.assertEqual(download.status_code, 200)
+            self.assertIn("gpx", download.headers["content-type"])
+            self.assertIn("<gpx", download.text)
+
+    def test_export_requires_region(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                response = client.post("/api/export", json={"mode": "combined"})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("error", response.json())
+
+    def test_export_download_rejects_path_traversal(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                response = client.get("/export/download/..%2Fsecret.gpx")
+            self.assertIn(response.status_code, (400, 404))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,8 +8,11 @@ from typing import Annotated
 import typer
 
 from gpx_kml_converter.cli.commands import doctor as doctor_command
+from gpx_kml_converter.cli.commands import elevate as elevate_command
+from gpx_kml_converter.cli.commands import export as export_command
 from gpx_kml_converter.cli.commands import gui as gui_command
 from gpx_kml_converter.cli.commands import index as index_command
+from gpx_kml_converter.library.elevation import ELEVATION_KINDS
 
 app = typer.Typer(
     add_completion=False,
@@ -50,6 +53,49 @@ def index(
     raise SystemExit(
         index_command.run(paths=paths, incremental=incremental, include_archives=include_archives)
     )
+
+
+@app.command()
+def export(
+    min_lat: float = typer.Option(None, help="Region minimum latitude."),
+    min_lon: float = typer.Option(None, help="Region minimum longitude."),
+    max_lat: float = typer.Option(None, help="Region maximum latitude."),
+    max_lon: float = typer.Option(None, help="Region maximum longitude."),
+    mode: str = typer.Option("combined", help="Export layout: combined or split."),
+    tolerance: float = typer.Option(0.0, help="Simplification tolerance in degrees."),
+    output_dir: Annotated[
+        Path | None, typer.Option(help="Output directory (defaults to the app cache).")
+    ] = None,
+    name: str = typer.Option("export", help="Base file name for the export."),
+    include_duplicates: bool = typer.Option(
+        False, "--include-duplicates", help="Include exact-duplicate files."
+    ),
+) -> None:
+    """Export a region (or the whole library) to compact GPX files."""
+    raise SystemExit(
+        export_command.run(
+            min_lat=min_lat,
+            min_lon=min_lon,
+            max_lat=max_lat,
+            max_lon=max_lon,
+            mode=mode,
+            tolerance=tolerance,
+            output_dir=output_dir,
+            name=name,
+            include_duplicates=include_duplicates,
+        )
+    )
+
+
+@app.command()
+def elevate(
+    kinds: Annotated[
+        list[str] | None,
+        typer.Option(help="Artifact kinds to enrich (repeatable)."),
+    ] = None,
+) -> None:
+    """Fill missing elevation data in the library using SRTM."""
+    raise SystemExit(elevate_command.run(kinds=tuple(kinds or ELEVATION_KINDS)))
 
 
 def main() -> int:

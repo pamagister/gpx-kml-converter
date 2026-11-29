@@ -34,6 +34,34 @@
         <h2>Details</h2>
         <p id="feature-details" class="muted">No feature selected.</p>
       </div>
+      <div class="panel">
+        <h2>Export</h2>
+        <form id="export-form" class="export-form">
+          <div class="field">
+            <label for="export-mode">Layout</label>
+            <select id="export-mode" name="mode">
+              <option value="combined">Combined (.gpx)</option>
+              <option value="split">Split (tracks + POIs)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="export-tolerance">Tolerance (deg)</label>
+            <input id="export-tolerance" name="tolerance" type="number" min="0"
+                   step="0.0001" value="0">
+          </div>
+          <div class="field">
+            <label for="export-name">Name</label>
+            <input id="export-name" name="name" type="text" value="export">
+          </div>
+          <label class="checkbox">
+            <input id="export-skip" name="skip_duplicates" type="checkbox" checked>
+            Skip duplicates
+          </label>
+          <button class="button primary" type="submit">Export region</button>
+        </form>
+        <p class="muted" data-export-hint>Draw a region, then export it.</p>
+        <div data-export-results></div>
+      </div>
     </aside>
   </div>
 </section>

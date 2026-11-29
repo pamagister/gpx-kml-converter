@@ -360,6 +360,42 @@ table.data td.wrap {
   color: var(--accent);
 }
 
+/* Export panel */
+.export-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.export-form .field {
+  gap: 0.2rem;
+}
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.checkbox input {
+  width: auto;
+}
+
+.download-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.download-list li {
+  margin: 0.2rem 0;
+}
+
+.error {
+  color: var(--danger);
+}
+
 @media (max-width: 900px) {
   .map-layout {
     grid-template-columns: 1fr;
