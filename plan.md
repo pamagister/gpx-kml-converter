@@ -253,7 +253,7 @@ re-run filled 0; read-only verified (stat + sampled SHA-256 unchanged).
 **Phase gate:** Core user goal (region → compact GPX/POI) is fully functional.
 Then run the auto-compaction step (§4.0) before starting Phase 5.
 
-### Phase 5: Packaging, documentation, hardening
+### Phase 5: Packaging, documentation, hardening [x]
 
 **Objective:** Ship-ready packaging, docs and a clean, tested tree.
 
@@ -262,12 +262,20 @@ Then run the auto-compaction step (§4.0) before starting Phase 5.
   references, refresh screenshots/notes.
 - [x] P5-W03: Remove old tkinter GUI and `config-cli-gui` remnants; update/repair tests; run
   `deptry`; ensure `make lint`/`make test` green. (done first to establish a clean tree)
-- [ ] P5-W04: Performance validation on the real collection + final full test pass.
+- [x] P5-W04: Performance validation on the real collection + final full test pass.
 
 **Acceptance criteria**
 - `make test` (lint + pytest + coverage) green; `make syncdocs` produces a consistent README.
 - PyInstaller build launches the web UI.
 - Real-collection performance targets met and recorded in the handoff block.
+
+**Measured (2026-11-29, real collection, read-only, idle machine):** initial index **56.6 s**
+(< ~60 s target; 877 ok, 2 malformed, 2469 tracks / 67876 waypoints); incremental re-scan
+**0.06 s**; library browse/filter (50 rows) **1.3 ms**; viewport region query (0.2° box)
+**10.4 ms** (both well under ~200 ms); whole-library region query ~3 s (info only, used by
+export, not a UI round-trip); read-only verified (stat + sampled SHA-256 unchanged). Frozen
+PyInstaller binary (63 MB) served `/health` (`ok`) and `/library` (200) and ran `--help`.
+`make test` green (94 passed, lint clean); `make deptry` clean; `make syncdocs` regenerated README.
 
 **Phase gate:** Release candidate; all acceptance criteria satisfied.
 Then run the auto-compaction step (§4.0) before the final report.
@@ -319,32 +327,42 @@ Use only known repo commands: `make lint`, `make test`, `make fmt`, `make syncdo
   htmx), MapLibre map page (online tiles + GeoJSON overlays + click select), region draw →
   server region query + selection summary; Phase 4 (P4-W01..W04) — export service (combined/split,
   tolerance, skip duplicates), export panel on the map page + `/api/export` + download, SRTM
-  elevation batch (waypoints + 3D track/route geometry, idempotent), `export`/`elevate` CLI.
-  `make test` green (144 passed).
+  elevation batch (waypoints + 3D track/route geometry, idempotent), `export`/`elevate` CLI;
+  Phase 5 (P5-W01..W04) — PyInstaller rework (onefile web app via `launcher.py`, bundled
+  templates/static), docs rewritten for the web UI + CLI (`make syncdocs`), legacy tkinter +
+  config-cli-gui stack removed, deptry clean, performance validated. `make test` green (94 passed).
 - **Active:** none
-- **Next:** Phase 5 (P5-W01 PyInstaller targets; P5-W02 docs → `make syncdocs`; P5-W03 remove
-  tkinter + `config-cli-gui`, deptry; P5-W04 performance validation + final test pass)
+- **Next:** none — all planned phases complete; final report only.
 - **Relevant files:** `gui/` (app, routes/{health,library,map,export}, templates/{base,library,
   library_files,map}, static/{style.css,map.js,maplibre-gl.*}); `export/service.py`;
   `library/` (scan, signatures, indexer, dedup, spatial, catalog, elevation); `geo/`;
-  `cli/commands/{index,export,elevate}.py`; `tests/test_web_app.py`, `tests/test_web_smoke.py`
-  (Playwright, skipped w/o browsers), `tests/test_export_service.py`,
-  `tests/test_library_elevation.py`, `tests/test_export_cli.py`, `tests/test_library_spatial.py`;
-  reference `src/photo_composition_designer/`.
-- **Decisions:** additive migration — old tkinter GUI + config-cli-gui kept until Phase 5 to keep
-  the tree green; new web/CLI/settings built alongside. Web UI + CLI on FastAPI/SQLite; vector
-  tiles online (OpenFreeMap dark) with a local dark-canvas offline fallback; MapLibre vendored
-  locally (local-first); exact+near dedup (flag, no delete); geometry in DB, files by reference;
-  region = box/polygon + click; export single combined (default) or split (tracks + POIs), skip
-  exact-duplicate files by default; elevation stored as 3D GeoJSON z (no schema change) and
-  waypoint `ele`, idempotent; elevation manual batch; rework PyInstaller now; collections/trips
+  `cli/app.py` + `cli/commands/{gui,doctor,index,export,elevate}.py`; `launcher.py`;
+  `config/settings.py`; `appdata.py`; `db/schema.py`; `core/` (file_loader, geometry, elevation,
+  gpx_serializer, gpx_file, processor, base) + `application/processing.py` (compress/merge/
+  extract-pois kept as library ops); `Makefile` (PyInstaller + syncdocs); `docs/`;
+  `tests/test_web_app.py`, `tests/test_web_smoke.py` (Playwright, skipped w/o browsers),
+  `tests/test_export_service.py`, `tests/test_library_elevation.py`, `tests/test_export_cli.py`,
+  `tests/test_library_spatial.py`, `tests/test_gpx.py`, `tests/test_processing.py`.
+- **Decisions:** additive migration — legacy tkinter GUI + config-cli-gui kept until Phase 5, then
+  fully removed (gui/gui.py, gui/artifacts.py, core/gpx_plotter.py, config/config.py,
+  core/logging.py, cli/cli.py, cli/__main__.py, src/main.py, firewall_handler.py); the processing
+  engine (application/ + core/processor.py) is kept as library operations per plan §3.5. Web UI +
+  CLI on FastAPI/SQLite; vector tiles online (OpenFreeMap dark) with a local dark-canvas offline
+  fallback; MapLibre vendored locally (local-first); exact+near dedup (flag, no delete); geometry
+  in DB, files by reference; region = box/polygon + click; export single combined (default) or
+  split (tracks + POIs), skip exact-duplicate files by default; elevation stored as 3D GeoJSON z
+  (no schema change) and waypoint `ele`, idempotent; elevation manual batch; collections/trips
   deferred. **Archives (`.zip`/`.kmz`) are opt-in** (`--include-archives`); default index is loose
   `.gpx`/`.kml` to meet the <60 s target (real corpus ~780 MB, 702 MB ZIP). Loader tolerates
-  non-UTF-8 GPX and malformed KML without aborting.
+  non-UTF-8 GPX and malformed KML without aborting. PyInstaller: onefile from `launcher.py`,
+  `--collect-submodules` for the package + uvicorn, templates/static added as data; `release/`
+  gitignored. deptry ignores indirect jinja2/python-multipart and transitive starlette/pydantic.
 - **Blockers:** none
-- **Last verified:** 2026-11-29, `make test` green (144 passed, lint clean); Phase 4 real-collection
-  acceptance OK (index 60.4 s; combined export 2,465 tracks / 67,768 waypoints, 108 duplicate
-  artifacts skipped; split = 2 files; tolerance 716,606 → 135,930 points; elevation filled 39,415
-  waypoints + 2,465 tracks / 756,021 points, idempotent re-run 0; read-only stat+hashes unchanged;
-  2 malformed files recorded as error).
-- **Context status:** clean
+- **Last verified:** 2026-11-29, `make test` green (94 passed, lint clean); `make deptry` clean;
+  `make syncdocs` regenerated README (no stale refs); frozen PyInstaller binary served `/health`
+  (`ok`) + `/library` (200) and `--help`; Phase 5 real-collection perf (read-only, idle machine):
+  initial index 56.6 s, incremental 0.06 s, browse 1.3 ms, viewport region 10.4 ms, stat+hashes
+  unchanged. (Phase 4 acceptance: combined export 2,465 tracks / 67,768 waypoints, 108 duplicates
+  skipped; split = 2 files; tolerance 716,606 → 135,930 points; elevation 39,415 waypoints +
+  2,465 tracks / 756,021 points, idempotent; read-only unchanged.)
+- **Context status:** clean — final report pending
