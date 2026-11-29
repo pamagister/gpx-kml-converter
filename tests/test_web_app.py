@@ -98,6 +98,55 @@ class TestWebApp(unittest.TestCase):
                 self.assertIn("alpha.gpx", filtered.text)
                 self.assertNotIn("beta.gpx", filtered.text)
 
+    def test_map_page_renders_shell(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._make_client(temp_dir) as client:
+                response = client.get("/map")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("maplibre-gl.js", response.text)
+            self.assertIn('id="map"', response.text)
+
+    def test_map_features_empty_library(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._make_client(temp_dir) as client:
+                response = client.get("/api/map/features")
+            self.assertEqual(response.status_code, 200)
+            payload = response.json()
+            self.assertEqual(payload["type"], "FeatureCollection")
+            self.assertEqual(payload["features"], [])
+
+    def test_map_features_returns_overlays(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                data_dir=Path(temp_dir),
+                cache_dir=Path(temp_dir) / "cache",
+                open_browser=False,
+            )
+            source = Path(temp_dir) / "src"
+            source.mkdir()
+            gpx = GPX()
+            track = GPXTrack(name="Ridge")
+            segment = GPXTrackSegment()
+            segment.points.extend(
+                [
+                    GPXTrackPoint(latitude=47.0, longitude=8.0),
+                    GPXTrackPoint(latitude=47.1, longitude=8.1),
+                ]
+            )
+            track.segments.append(segment)
+            gpx.tracks.append(track)
+            (source / "ridge.gpx").write_text(gpx.to_xml(), encoding="utf-8")
+            database = WorkspaceDatabase(settings.workspace_path())
+            LibraryIndexer(database).index([source])
+            database.close()
+
+            with TestClient(create_app(settings)) as client:
+                response = client.get("/api/map/features")
+            payload = response.json()
+            self.assertEqual(payload["type"], "FeatureCollection")
+            self.assertEqual(len(payload["features"]), 1)
+            self.assertEqual(payload["features"][0]["properties"]["kind"], "track")
+
 
 if __name__ == "__main__":
     unittest.main()

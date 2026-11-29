@@ -147,6 +147,18 @@ def region_query(
     )
 
 
+def library_bounds(connection: sqlite3.Connection) -> BBox | None:
+    """Return the overall bounding box of all indexed files, or ``None``."""
+    row = connection.execute(
+        "SELECT MIN(bbox_min_lat) AS min_lat, MIN(bbox_min_lon) AS min_lon, "
+        "MAX(bbox_max_lat) AS max_lat, MAX(bbox_max_lon) AS max_lon "
+        "FROM files WHERE bbox_min_lat IS NOT NULL"
+    ).fetchone()
+    if not row or row["min_lat"] is None:
+        return None
+    return (row["min_lat"], row["min_lon"], row["max_lat"], row["max_lon"])
+
+
 def map_feature_collection(
     connection: sqlite3.Connection,
     bbox: BBox | None = None,

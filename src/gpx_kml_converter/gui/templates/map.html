@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block head %}
+<link rel="stylesheet" href="/static/maplibre-gl.css">
+{% endblock %}
+{% block content %}
+<section class="panel">
+  <h1>Map</h1>
+  <p class="muted">
+    Tracks, routes and waypoints from your library. Click a feature to inspect it.
+  </p>
+  <div class="map-layout" data-tolerance="{{ default_tolerance }}">
+    <div id="map" aria-label="Map of indexed tracks, routes and waypoints"></div>
+    <aside class="map-sidebar">
+      <div class="panel">
+        <h2>Selection</h2>
+        <div id="selection-summary" class="selection-summary">
+          <div class="stat"><dt>Tracks</dt><dd data-count="track">0</dd></div>
+          <div class="stat"><dt>Routes</dt><dd data-count="route">0</dd></div>
+          <div class="stat"><dt>Waypoints</dt><dd data-count="waypoint">0</dd></div>
+          <div class="stat"><dt>Features</dt><dd data-count="total">0</dd></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Details</h2>
+        <p id="feature-details" class="muted">No feature selected.</p>
+      </div>
+    </aside>
+  </div>
+</section>
+<script src="/static/maplibre-gl.js"></script>
+<script src="/static/map.js" defer></script>
+{% endblock %}

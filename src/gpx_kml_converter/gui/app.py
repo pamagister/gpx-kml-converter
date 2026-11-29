@@ -17,6 +17,7 @@ from starlette.types import Scope
 from gpx_kml_converter.config.settings import Settings, load_settings
 from gpx_kml_converter.db.schema import WorkspaceDatabase
 from gpx_kml_converter.gui.routes import health, library
+from gpx_kml_converter.gui.routes import map as map_routes
 from gpx_kml_converter.gui.templating import BASE_DIR
 
 
@@ -62,6 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.mount("/static", NoCacheStaticFiles(directory=str(BASE_DIR / "static")), name="static")
     app.include_router(health.router)
     app.include_router(library.router)
+    app.include_router(map_routes.router)
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> RedirectResponse:

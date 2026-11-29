@@ -6,7 +6,11 @@ from gpxpy.gpx import GPX, GPXTrack, GPXTrackPoint, GPXTrackSegment, GPXWaypoint
 
 from gpx_kml_converter.db.schema import WorkspaceDatabase
 from gpx_kml_converter.library.indexer import LibraryIndexer
-from gpx_kml_converter.library.spatial import map_feature_collection, region_query
+from gpx_kml_converter.library.spatial import (
+    library_bounds,
+    map_feature_collection,
+    region_query,
+)
 
 
 def _build_library(temp_dir):
@@ -83,6 +87,22 @@ class TestRegionQuery(unittest.TestCase):
             database = _build_library(temp_dir)
             with self.assertRaises(ValueError):
                 region_query(database.connect())
+            database.close()
+
+    def test_library_bounds_covers_all_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = _build_library(temp_dir)
+            bounds = library_bounds(database.connect())
+            self.assertIsNotNone(bounds)
+            min_lat, min_lon, max_lat, max_lon = bounds
+            self.assertLessEqual(min_lat, 47.0)
+            self.assertGreaterEqual(max_lat, 47.2)
+            database.close()
+
+    def test_library_bounds_empty_database(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = WorkspaceDatabase(Path(temp_dir) / "empty.sqlite3")
+            self.assertIsNone(library_bounds(database.connect()))
             database.close()
 
 
