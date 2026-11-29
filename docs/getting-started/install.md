@@ -41,14 +41,13 @@ python -m pip install gpx-kml-converter
 
 ### Run the application
 
-Both installation methods provide the CLI and GUI commands:
+Both installation methods provide the CLI and the web UI command:
 
 ```bash
 gpx-kml-converter --help
-gpx-kml-converter-gui
+gpx-kml-converter          # start the web UI
+gpx-kml-converter-gui      # alias that also starts the web UI
 ```
-
-On Linux, the GUI may also require your distribution's Tk package (often named `python3-tk`).
 
 ## 🔽 Executable
 
@@ -76,11 +75,11 @@ uv pip install -e ".[dev,docs]"
 ### Run with CLI from source
 
 ```bash
-uv run python -m gpx_kml_converter.cli --help
+uv run python -m gpx_kml_converter --help
 ```
 
-### Run with GUI from source
+### Run the web UI from source
 
 ```bash
-uv run python -m gpx_kml_converter.gui
+uv run python -m gpx_kml_converter
 ```

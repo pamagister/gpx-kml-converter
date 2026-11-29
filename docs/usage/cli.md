@@ -1,120 +1,106 @@
-# Command Line Interface
+# Command line interface
 
-Command line options for gpx_kml_converter
+The CLI shares the same backend and SQLite library as the web UI. It is built with
+[Typer](https://typer.tiangolo.com/).
 
 ```bash
-gpx-kml-converter [OPTIONS] <input>
+gpx-kml-converter [OPTIONS] COMMAND [ARGS]...
 ```
 
 For development from a source checkout, the equivalent module invocation is:
 
 ```bash
-python -m gpx_kml_converter [OPTIONS] <input>
+python -m gpx_kml_converter [OPTIONS] COMMAND [ARGS]...
 ```
 
-## Options
+When the application is started **without** a command it launches the web UI; when a command is
+given it runs the CLI.
 
-| Option        | Type  | Description                                                           | Default    | Choices                                          |
-|---------------|-------|-----------------------------------------------------------------------|------------|--------------------------------------------------|
-| --config      | str   | Path to configuration file                                            | -          | -                                                |
-| -v, --verbose | bool  | Enable debug logging                                                  | False      | [True, False]                                    |
-| -q, --quiet   | bool  | Show warnings and errors only                                         | False      | [True, False]                                    |
-| `input`       | str   | One or more input paths (GPX, KML, ZIP, or directory)                 | *required* | -                                                |
-| `--output`    | str   | Output directory override; 'auto' uses mode-specific output locations | 'auto'     | -                                                |
-| `--tolerance` | float | Douglas-Peucker simplification tolerance in meters                    | 10.0       | -                                                |
-| `--mode`      | str   | Processing operation                                                  | 'compress' | ['compress', 'merge', 'extract-pois', 'add-poi'] |
-| `--recursive` | bool  | Search input directories recursively                                  | False      | [True, False]                                    |
-| `--elevation` | bool  | Include elevation data in waypoints                                   | True       | [True, False]                                    |
+## Commands
 
+### `gui` — launch the web UI
+
+```bash
+gpx-kml-converter gui [--host HOST] [--port PORT] [--log-level LEVEL] [--open-browser/--no-open-browser]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--host` | `127.0.0.1` | Host to bind the local web server. |
+| `--port` | `8765` | Port to bind the local web server. |
+| `--log-level` | `info` | Uvicorn log level. |
+| `--open-browser` / `--no-open-browser` | open | Open the web UI in a browser once ready. |
+
+### `index` — scan and index a collection
+
+```bash
+gpx-kml-converter index [OPTIONS] PATHS...
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `PATHS...` | — | One or more source roots to scan (required). |
+| `--incremental` / `--no-incremental` | incremental | Skip unchanged files (size, mtime, hash). |
+| `--include-archives` / `--no-include-archives` | off | Also index `.zip` and `.kmz` archives. |
+
+The source roots are opened read-only and are never modified.
+
+### `export` — export a region to GPX
+
+```bash
+gpx-kml-converter export [OPTIONS]
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--min-lat`, `--min-lon`, `--max-lat`, `--max-lon` | whole library | Region bounding box. |
+| `--mode` | `combined` | Export layout: `combined` or `split`. |
+| `--tolerance` | `0.0` | Douglas–Peucker simplification tolerance in degrees. |
+| `--output-dir` | app cache | Output directory for the generated files. |
+| `--name` | `export` | Base file name for the export. |
+| `--include-duplicates` | off | Include exact-duplicate files. |
+
+`combined` writes a single `.gpx`; `split` writes `export_tracks.gpx` and `export_pois.gpx`.
+
+### `elevate` — fill missing elevation data
+
+```bash
+gpx-kml-converter elevate [--kinds KIND]...
+```
+
+Fills missing waypoint elevations and 3D track/route geometry from SRTM. The action is
+idempotent: artifacts that already carry elevation are skipped. `--kinds` is repeatable and
+accepts `track`, `route` and `waypoint` (default: all).
+
+### `doctor` — environment and library health
+
+```bash
+gpx-kml-converter doctor
+```
+
+Reports the resolved application directories, the library database status and a quick health
+check.
 
 ## Examples
 
-
-### 1. Basic usage
-
 ```bash
-gpx-kml-converter input
+# Index a collection (loose GPX/KML files)
+gpx-kml-converter index ~/Dokumente/Reisen
+
+# Export the whole library as a single compact GPX file
+gpx-kml-converter export --output-dir ~/out --name vacation
+
+# Export a region as two files (tracks + POIs)
+gpx-kml-converter export \
+  --min-lat 46.5 --min-lon 7.5 --max-lat 47.5 --max-lon 8.5 \
+  --mode split --output-dir ~/out
+
+# Fill missing elevation data
+gpx-kml-converter elevate
 ```
 
-### 2. With verbose logging
+## Notes
 
-```bash
-gpx-kml-converter -v input
-gpx-kml-converter --verbose input
-```
-
-### 3. With quiet mode
-
-```bash
-gpx-kml-converter -q input
-gpx-kml-converter --quiet input
-```
-
-### 4. With output parameter
-
-```bash
-gpx-kml-converter --output auto input
-```
-
-### 5. With tolerance parameter
-
-```bash
-gpx-kml-converter --tolerance 10.0 input
-```
-
-### 6. With mode parameter
-
-```bash
-gpx-kml-converter --mode compress input
-```
-
-### Developer usage
-
-```bash
-python -m gpx_kml_converter --help
-python -m gpx_kml_converter input
-```
-
-
-## Adding a waypoint
-
-Use `--mode add-poi` to append one waypoint to a GPX file. The input must be a single
-`.gpx` path; if it does not exist, a new GPX document is created. The waypoint is appended
-even if an equivalent waypoint already exists. Latitude, longitude, and name are required;
-description, symbol, and elevation are optional.
-
-| Option | Description |
-| --- | --- |
-| `--lat` | Latitude in decimal degrees, from -90 to 90 |
-| `--lon` | Longitude in decimal degrees, from -180 to 180 |
-| `--name` | Waypoint name |
-| `--desc` | Optional waypoint description |
-| `--sym` | Optional waypoint symbol |
-| `--ele` | Optional elevation in meters |
-
-In this mode, `--output` is an output GPX file path rather than the output directory used
-by the other modes. If omitted, the input file is updated in place.
-
-```bash
-gpx-kml-converter --mode add-poi --lat 51.0632 --lon 13.7421 \
-  --name "Historic Cafe" \
-  --desc "A nice coffee shop with outdoor seating." \
-  --sym Coffee --ele 115 input.gpx
-```
-
-To create a new file, pass a not-yet-existing `.gpx` path as the input:
-
-```bash
-gpx-kml-converter --mode add-poi --lat 48.8584 --lon 2.2945 \
-  --name "Eiffel Tower" new-pois.gpx
-```
-
-## Notes on --output parameter
-
-By default, `compress` writes each GPX result beside its source as
-`<source-stem>_processed_<date-time>.gpx`. A ZIP member is written under a
-sibling directory named after the archive without its extension. `merge`
-writes `gpx_processed_<date-time>.gpx` in the current directory. A custom
-`--output` directory overrides these destinations. Existing output names are
-overwritten; duplicate names within one batch receive a numeric suffix.
-
+* All commands operate on the central SQLite library; run `index` before `export` or `elevate`.
+* The productive collection is read-only. Generated files are written to `--output-dir` (or the
+  application cache) and never back into the source collection.

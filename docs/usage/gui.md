@@ -1,94 +1,84 @@
-# Graphical user interface (GUI)
+# Web user interface
 
-The GUI provides a non-destructive workspace for browsing and processing GPX,
-KML, and ZIP inputs.
+gpx-kml-converter runs a local-first web application. It binds to `127.0.0.1` by default and
+serves a dark, modern interface for browsing the library and exporting a region. All data is
+stored in a local SQLite library; the source collection is only ever read.
 
-## Getting started with the GUI
+## Starting the web UI
 
-1. **Open files:** Click **Open Files** (or **File → Open…**) and select one or
-   more GPX, KML, or ZIP files. Loaded files appear under **Inputs** in the
-   workspace. Recently opened files are also listed under **File → Recent
-   Files**.
-2. **Select files (optional):** Click files in the input list to select them for
-   processing. If no files are selected, processing uses all loaded inputs.
-   **Select All Inputs** selects every input explicitly.
-3. **Inspect:** Select a file to view its track, route, and POI counts and total
-   track distance. The selection is shown on the map; selected tracks also show
-   an elevation profile.
-4. **Process:** Choose **Compress Files**, **Merge Files**, or **Extract POIs
-   from Tracks**. A confirmation preview shows the file and point counts before
-   processing starts. Generated results appear under **Generated**.
-5. **Find the result:** After processing, the completion summary shows how many
-   files were processed and where the results lie. Click the output path to open
-   the containing folder in the file system.
+Launch the application with no arguments (or with the `gui` command):
 
-Optional: choose a custom output folder per run via the **Output folder →
-Choose…** control; results are written there instead of the default location.
+```bash
+gpx-kml-converter
+```
 
-## Workspace and inspection
+Useful options:
 
-- Use **Open Files** to add source files. Files appear under **Inputs**; processed
-  and edited copies appear under **Generated**.
-- Select input file rows to choose a batch. If no input file rows are selected,
-  processing uses all loaded inputs. **Select All Inputs** explicitly selects
-  every input. Selecting a track, route, or POI changes inspection only.
-- Select a file to inspect its track, route, and POI counts and total track
-  distance. Select an artifact to inspect its metadata; its containing file is
-  shown on the map, and selected tracks also show an elevation profile.
-- Double-click a file or artifact to open its source file in the system's
-  default application. Double-clicking an unsaved working copy opens its
-  unchanged source and records a warning in the log.
+```bash
+gpx-kml-converter gui --host 127.0.0.1 --port 8765 --open-browser
+```
 
-## Context menu and removal
+The UI opens at `http://127.0.0.1:8765/`. The **×** button in the header stops the server and
+closes the page.
 
-Right-click a file or artifact to open its context menu. **Open Containing
-Folder** opens the folder containing the physical source. For a file, **Remove
-from Workspace** removes the selected file entry from the GUI only; it never
-deletes the disk file. Select multiple files to remove them together.
+## Indexing a collection
 
-Tracks, routes, and POIs can also be removed. The selection must contain only
-one node type; mixed file/artifact or mixed artifact-type selections are
-blocked. Selecting a Tracks, Routes, or POIs category removes all items in that
-category. Artifact removal creates a new in-memory entry under **Generated**;
-the source and its GPX content are not modified. The Delete key performs the
-same removal as the context menu.
+Indexing is performed from the CLI so that large collections can be scanned without blocking the
+browser:
 
-## Processing
+```bash
+gpx-kml-converter index /path/to/collection
+```
 
-Choose **Process Files**, **Merge Files**, or **Extract POIs from Tracks**.
-Generated results remain in the workspace. To process a result in a later
-step, select it and choose **Use Selected Results as Inputs**.
+The scan is incremental: unchanged files are skipped on re-scan. Archives (`.zip`, `.kmz`) are
+opt-in with `--include-archives`. Once indexed, the data is available immediately in the web UI.
 
-By default, **Compress Files** writes each result beside its source using
-`<source-stem>_processed_<date-time>.gpx`. For files loaded from a ZIP archive,
-results go in a sibling directory named after the archive without its
-extension; each result uses
-`<member-stem>_processed_<date-time>.gpx`. **Merge Files** writes
-`gpx_processed_<date-time>.gpx` in the current directory. An explicit output
-directory overrides these destinations. Existing output names are overwritten;
-duplicate names produced by one batch receive a numeric suffix.
+## Library page
 
-## Empty states and onboarding
+The **Library** page lists every indexed file with its track, route and POI counts, bounding box
+and duplicate badges.
 
-When the workspace is empty (no files loaded), an onboarding hint is shown in
-the workspace area pointing to **Open Files** as the first step. After files are
-loaded, the hint disappears and the workspace shows **Inputs** and
-**Generated** sections.
+* **Search** filters by file name and path.
+* **Filters** narrow the list by file extension and parse status.
+* **Pagination** keeps the table responsive even for large collections (50 rows per page by
+  default).
 
-## Main Window Overview
+The table is updated in place (via htmx) as you type or change filters, so the page does not
+reload.
 
-![gui_main.png](../_static/img/gui_main.png)
+## Map page
 
-## Settings Dialog
+The **Map** page shows an interactive MapLibre map with online vector tiles (OpenFreeMap by
+default) and the indexed tracks, routes and POIs drawn as GeoJSON overlays.
 
-![gui_settings.png](../_static/img/gui_settings.png)
+* **Fit to data** centers the map on the whole library.
+* **Draw a region:** draw a rectangle or polygon to select the artifacts that intersect it. Click
+  individual artifacts to select them directly. The selection summary shows the number of tracks,
+  routes and POIs selected.
+* A dark canvas is used as the base layer when online tiles are unavailable, so the overlays
+  remain usable offline.
+
+## Export panel
+
+The export panel on the Map page exports the current selection:
+
+* **Layout:** a single combined `.gpx` (default) or two files (tracks + POIs).
+* **Simplification tolerance:** optional Douglas–Peucker tolerance in degrees; `0` keeps every
+  point.
+* **Duplicates:** exact-duplicate files are skipped by default; enable the toggle to include them.
+* **Download:** the export is written to the application cache and offered as a download link.
+
+## Read-only guarantee
+
+The productive collection is never modified. Indexing, region queries, exports and the elevation
+action only read source files; all writes go to the application data/cache directories or to an
+explicitly chosen output directory.
 
 ## Troubleshooting
 
 | Problem | Possible cause | Solution |
 |---------|----------------|----------|
-| SRTM elevation data unavailable | No network connection or SRTM tile missing for the region | Processing continues using the original elevation values from the file or defaults to zero. A warning is logged. |
-| KML file does not open | The KML uses features not supported by the importer | Verify the file is a valid KML/KMZ. Try opening it in another tool to confirm it is readable. |
-| Log panel is empty | Log level set too high | Change the log level in the docked log panel (or **View → Show Log**) to **DEBUG** or **INFO**. |
-| Output path not found | Results were written to a different folder | Check the completion summary's output path and click it to open the containing folder. Alternatively, set a custom output folder via **Output folder → Choose…**. |
-| Workspace appears empty | No input files loaded yet | Click **Open Files** to load GPX, KML, or ZIP files. The empty-state hint points to this first step. |
+| Map base layer is blank | No network access to the vector tile provider | The dark canvas fallback is shown; overlays still render. |
+| Library is empty | No source folder indexed yet | Run `gpx-kml-converter index <path>` and reload the page. |
+| Export download fails | The selection is empty | Draw a region or click artifacts before exporting. |
+| SRTM elevation unavailable | No network connection or SRTM tile missing | The action reports the skipped artifacts; re-run it later. |

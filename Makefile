@@ -59,28 +59,48 @@ test: lint        ## Run tests and generate coverage report.
 #   PROJECT SETTINGS
 # ==========================
 
-# Projektname
+# Project name
 NAME := gpx-kml-converter
 
-# Version automatisch aus git extrahieren
+# Version automatically extracted from git
 VERSION := $(shell git describe --tags --abbrev=0 2>/dev/null || echo "0.0.0")
 
-# Release-Verzeichnis
+# Release and build directories
 RELEASE_DIR := release
 DIST_DIR := dist
 
-# Gemeinsame PyInstaller-Optionen
+# Entry point: starts the web UI by default, or the CLI when arguments are given.
+PYI_ENTRY := src/gpx_kml_converter/launcher.py
+
+# Path separator for --add-data (semicolon on Windows, colon elsewhere).
+ifeq ($(OS),Windows_NT)
+PYI_SEP := ;
+else
+PYI_SEP := :
+endif
+
+# Bundled data: Jinja2 templates and static web assets. The destination paths
+# mirror the package layout so Path(__file__).parent lookups resolve at runtime.
+GUI_DIR := src/gpx_kml_converter/gui
+PYI_ADD_DATA := \
+	--add-data "$(GUI_DIR)/templates$(PYI_SEP)gpx_kml_converter/gui/templates" \
+	--add-data "$(GUI_DIR)/static$(PYI_SEP)gpx_kml_converter/gui/static"
+
+# Common PyInstaller options. The package and uvicorn are collected wholesale so
+# deferred imports (web UI, CLI commands, uvicorn protocols) are bundled. The
+# legacy desktop/GUI dependencies are excluded because they are no longer used.
 COMMON_PYI_OPTS = \
-	--add-data "config.yaml:." \
-    --hidden-import=PIL._tkinter_finder \
-    --hidden-import=PIL.ImageTk \
-    --collect-all=geopandas \
-    --collect-all=shapely \
-    --collect-all=pyogrio \
-    --collect-all=PIL \
-    --collect-submodules=PIL \
+	--name $(NAME) \
+	--collect-submodules gpx_kml_converter \
+	--collect-submodules uvicorn \
+	$(PYI_ADD_DATA) \
 	--exclude-module pkg_resources \
-    --exclude-module setuptools \
+	--exclude-module setuptools \
+	--exclude-module tkinter \
+	--exclude-module matplotlib \
+	--exclude-module geopandas \
+	--exclude-module config_cli_gui \
+	--exclude-module ttkbootstrap
 
 # ==========================
 #   UTILS
@@ -90,9 +110,7 @@ COMMON_PYI_OPTS = \
 prepare-release:
 	rm -rf $(RELEASE_DIR)
 	mkdir -p $(RELEASE_DIR)
-	cp config.yaml $(RELEASE_DIR)/
 	cp README.md $(RELEASE_DIR)/
-	cp -R res $(RELEASE_DIR)/
 	cp -R docs $(RELEASE_DIR)/
 
 
@@ -103,9 +121,7 @@ prepare-release:
 .PHONY: build-win
 build-win: clean
 	echo "Building Windows executable"
-	uv run pyinstaller --onefile src/main.py \
-		--name $(NAME) \
-		$(COMMON_PYI_OPTS)
+	uv run pyinstaller --onefile $(PYI_ENTRY) $(COMMON_PYI_OPTS)
 
 	$(MAKE) prepare-release
 	cp $(DIST_DIR)/$(NAME).exe $(RELEASE_DIR)/
@@ -117,20 +133,12 @@ build-win: clean
 # ==========================
 
 .PHONY: build-macos
-build-macos:
-	echo "Building macOS CLI/GUI executable"
-	uv run pyinstaller --onefile src/main.py \
-		--name $(NAME) \
-		$(COMMON_PYI_OPTS)
-
-	echo "Building macOS .app bundle (GUI)"
-	uv run pyinstaller --windowed src/main.py \
-		--name "TemplateApp" \
-		$(COMMON_PYI_OPTS)
+build-macos: clean
+	echo "Building macOS executable"
+	uv run pyinstaller --onefile $(PYI_ENTRY) $(COMMON_PYI_OPTS)
 
 	$(MAKE) prepare-release
 	cp $(DIST_DIR)/$(NAME) $(RELEASE_DIR)/
-	cp -R $(DIST_DIR)/TemplateApp.app $(RELEASE_DIR)/
 
 
 
@@ -141,9 +149,7 @@ build-macos:
 .PHONY: build-linux
 build-linux: clean
 	echo "Building Linux executable"
-	uv run pyinstaller --onefile src/main.py \
-		--name $(NAME) \
-		$(COMMON_PYI_OPTS)
+	uv run pyinstaller --onefile $(PYI_ENTRY) $(COMMON_PYI_OPTS)
 
 	$(MAKE) prepare-release
 	cp $(DIST_DIR)/$(NAME) $(RELEASE_DIR)/
@@ -220,7 +226,6 @@ release:          ## Create a new tag for release.
 .PHONY: syncdocs
 syncdocs:         ## Sync the documentation.
 	@echo "sync documentation ..."
-	@uv run ./scripts/generate_config_docs.py
 	@uv run ./scripts/update_readme.py
 	@uv run ./.github/update_funding.py
 
