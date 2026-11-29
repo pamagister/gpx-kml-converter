@@ -1,15 +1,16 @@
 :root {
-  --bg: #14161a;
-  --surface: #1c1f25;
-  --surface-raised: #252932;
-  --border: #363b46;
-  --text: #eceff4;
-  --muted: #a6adba;
-  --accent: #6aa9ff;
-  --accent-strong: #3d8bfd;
-  --danger: #ff8a8a;
-  --ok: #7bd88f;
-  --warn: #f2c66d;
+  /* Nature-inspired light palette: soft sage surfaces, forest-green accents. */
+  --bg: #eef2e8;
+  --surface: #f7f9f3;
+  --surface-raised: #e3ead9;
+  --border: #c8d3bb;
+  --text: #26301f;
+  --muted: #5f6d54;
+  --accent: #3f7d3f;
+  --accent-strong: #2f6b34;
+  --danger: #b8463a;
+  --ok: #2f7d4f;
+  --warn: #b07a1f;
   --radius: 8px;
   --gap: 1rem;
 }
@@ -49,7 +50,7 @@ a:focus {
   padding: 0.45rem 0.8rem;
   border-radius: 6px;
   background: var(--accent-strong);
-  color: #08111f;
+  color: #f7f9f3;
   font-weight: 600;
   transform: translateY(-200%);
 }
@@ -97,7 +98,7 @@ a:focus {
 .button.primary {
   background: var(--accent-strong);
   border-color: var(--accent-strong);
-  color: #08111f;
+  color: #f7f9f3;
   font-weight: 600;
 }
 

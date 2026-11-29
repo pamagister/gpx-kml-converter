@@ -11,7 +11,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from gpx_kml_converter.config.settings import SourceRoot, save_settings
+from gpx_kml_converter.config.settings import MAP_STYLES, SourceRoot, save_settings
 from gpx_kml_converter.gui.templating import TEMPLATES
 from gpx_kml_converter.library.curated import index_source_roots
 
@@ -47,6 +47,7 @@ def settings_page(request: Request, saved: int = 0, indexed: int = 0) -> HTMLRes
         "page_title": "Settings",
         "settings": current,
         "source_roots": current.source_roots,
+        "map_styles": MAP_STYLES,
         "saved": saved,
         "indexed": indexed,
     }
@@ -63,7 +64,10 @@ async def save(request: Request) -> RedirectResponse:
         tolerance = max(0.0, float(tolerance_raw))
     except ValueError:
         tolerance = 0.0
-    settings = save_settings(source_roots=roots, export_tolerance=tolerance)
+    map_style = str(form.get("map_style", "")).strip()
+    if map_style not in MAP_STYLES:
+        map_style = request.app.state.settings.map_style
+    settings = save_settings(source_roots=roots, export_tolerance=tolerance, map_style=map_style)
     request.app.state.settings = settings
     return RedirectResponse("/settings?saved=1", status_code=303)
 

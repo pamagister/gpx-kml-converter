@@ -319,6 +319,56 @@ class TestWebApp(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn('value="0.0012"', response.text)
 
+    def test_map_page_applies_configured_map_style(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                data_dir=Path(temp_dir),
+                cache_dir=Path(temp_dir) / "cache",
+                open_browser=False,
+                map_style="dark",
+            )
+            with TestClient(create_app(settings)) as client:
+                response = client.get("/map")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('data-map-style="dark"', response.text)
+
+    def test_settings_page_renders_map_style_selector(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                data_dir=Path(temp_dir),
+                cache_dir=Path(temp_dir) / "cache",
+                open_browser=False,
+                map_style="fiord",
+            )
+            with TestClient(create_app(settings)) as client:
+                response = client.get("/settings")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('name="map_style"', response.text)
+            self.assertIn('value="fiord" selected', response.text)
+
+    def test_settings_post_persists_map_style(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env = {
+                "GKML_CONFIG_DIR": temp_dir,
+                "GKML_DATA_DIR": temp_dir,
+                "GKML_CACHE_DIR": temp_dir,
+            }
+            settings = Settings(
+                data_dir=Path(temp_dir),
+                cache_dir=Path(temp_dir) / "cache",
+                open_browser=False,
+            )
+            with mock.patch.dict(os.environ, env, clear=False):
+                with TestClient(create_app(settings)) as client:
+                    response = client.post(
+                        "/settings",
+                        data={"map_style": "positron"},
+                        follow_redirects=False,
+                    )
+                    self.assertEqual(response.status_code, 303)
+                reloaded = load_settings()
+            self.assertEqual(reloaded.map_style, "positron")
+
 
 if __name__ == "__main__":
     unittest.main()

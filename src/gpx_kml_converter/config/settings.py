@@ -30,6 +30,13 @@ PREFERENCES_FILE_NAME = "preferences.json"
 #: Valid log levels shared by the CLI and the web server.
 LOG_LEVELS = ("debug", "info", "warning", "error", "critical")
 
+#: OpenFreeMap styles the map can render with. ``liberty`` is bright and
+#: nature-friendly, ``dark`` is the former default kept for night use.
+MAP_STYLES = ("liberty", "bright", "positron", "fiord", "dark")
+
+#: Default map style: bright and nature-oriented rather than dark.
+DEFAULT_MAP_STYLE = "liberty"
+
 
 @dataclass(frozen=True)
 class SourceRoot:
@@ -53,6 +60,8 @@ class Settings:
     log_level: str = "info"
     date_format: str = "%Y-%m-%d"
     open_browser: bool = True
+    #: OpenFreeMap style used to render the map (see :data:`MAP_STYLES`).
+    map_style: str = DEFAULT_MAP_STYLE
     data_dir: Path = field(default_factory=default_data_dir)
     cache_dir: Path = field(default_factory=default_cache_dir)
     database_path: Path | None = None
@@ -159,6 +168,9 @@ def load_settings() -> Settings:
         export_tolerance = defaults.export_tolerance
     if export_tolerance < 0:
         export_tolerance = defaults.export_tolerance
+    map_style = str(preferences.get("map_style", defaults.map_style))
+    if map_style not in MAP_STYLES:
+        map_style = defaults.map_style
     return defaults.with_overrides(
         host=str(preferences.get("host", defaults.host)),
         port=int(preferences.get("port", defaults.port)),
@@ -167,6 +179,7 @@ def load_settings() -> Settings:
         open_browser=bool(preferences.get("open_browser", defaults.open_browser)),
         source_roots=_parse_source_roots(preferences.get("source_roots")),
         export_tolerance=export_tolerance,
+        map_style=map_style,
     )
 
 
@@ -179,6 +192,7 @@ def save_settings(
     open_browser: bool | None = None,
     source_roots: list[SourceRoot] | None = None,
     export_tolerance: float | None = None,
+    map_style: str | None = None,
 ) -> Settings:
     """Persist the given preferences and return the resulting settings."""
     preferences = _load_preferences()
@@ -201,5 +215,9 @@ def save_settings(
         if export_tolerance < 0:
             raise ValueError("export_tolerance must be >= 0")
         preferences["export_tolerance"] = export_tolerance
+    if map_style is not None:
+        if map_style not in MAP_STYLES:
+            raise ValueError(f"Unsupported map style: {map_style}")
+        preferences["map_style"] = map_style
     _write_preferences(preferences)
     return load_settings()

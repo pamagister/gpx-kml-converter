@@ -48,6 +48,7 @@ def map_page(request: Request) -> HTMLResponse:
             "page_title": "Map",
             "default_tolerance": DEFAULT_TOLERANCE,
             "default_export_tolerance": request.app.state.settings.export_tolerance,
+            "map_style": request.app.state.settings.map_style,
         },
     )
 

@@ -1,7 +1,8 @@
 // MapLibre map for the local library: online vector tiles + GeoJSON overlays.
 // Tracks/routes render as lines, waypoints as points. Users can draw a rectangle
 // or polygon region; the server returns the intersecting artifacts, which are
-// highlighted and summarised. A minimal dark style is the offline fallback.
+// highlighted and summarised. The map style (OpenFreeMap) is configurable in
+// Settings; a minimal light style is the offline fallback.
 (function () {
   "use strict";
 
@@ -12,19 +13,20 @@
 
   var layout = document.querySelector(".map-layout");
   var tolerance = layout ? layout.getAttribute("data-tolerance") : "0.0001";
+  var mapStyle = (layout && layout.getAttribute("data-map-style")) || "liberty";
 
-  var DARK_STYLE = "https://tiles.openfreemap.org/styles/dark";
+  var STYLE_URL = "https://tiles.openfreemap.org/styles/" + mapStyle;
   var FALLBACK_STYLE = {
     version: 8,
     sources: {},
     layers: [
-      { id: "background", type: "background", paint: { "background-color": "#14161a" } },
+      { id: "background", type: "background", paint: { "background-color": "#e9efe2" } },
     ],
   };
 
   var map = new maplibregl.Map({
     container: container,
-    style: DARK_STYLE,
+    style: STYLE_URL,
     center: [8.0, 47.0],
     zoom: 3,
     attributionControl: true,
@@ -368,7 +370,7 @@
       type: "line",
       source: "artifacts",
       filter: ["==", ["geometry-type"], "LineString"],
-      paint: { "line-color": "#6aa9ff", "line-width": 1.4, "line-opacity": 0.85 },
+      paint: { "line-color": "#2f7d4f", "line-width": 1.6, "line-opacity": 0.9 },
     });
     map.addLayer({
       id: "waypoints-points",
@@ -377,9 +379,9 @@
       filter: ["==", ["geometry-type"], "Point"],
       paint: {
         "circle-radius": 3.5,
-        "circle-color": "#f2c66d",
+        "circle-color": "#d98c2b",
         "circle-stroke-width": 1,
-        "circle-stroke-color": "#14161a",
+        "circle-stroke-color": "#f4f7f0",
       },
     });
     map.addLayer({
@@ -387,7 +389,7 @@
       type: "line",
       source: "selection",
       filter: ["==", ["geometry-type"], "LineString"],
-      paint: { "line-color": "#ff8a8a", "line-width": 3 },
+      paint: { "line-color": "#c0503f", "line-width": 3 },
     });
     map.addLayer({
       id: "selection-point",
@@ -396,9 +398,9 @@
       filter: ["==", ["geometry-type"], "Point"],
       paint: {
         "circle-radius": 7,
-        "circle-color": "#ff8a8a",
+        "circle-color": "#c0503f",
         "circle-stroke-width": 2,
-        "circle-stroke-color": "#14161a",
+        "circle-stroke-color": "#f4f7f0",
       },
     });
     map.addLayer({
@@ -406,14 +408,14 @@
       type: "fill",
       source: "draw",
       filter: ["==", ["geometry-type"], "Polygon"],
-      paint: { "fill-color": "#6aa9ff", "fill-opacity": 0.15 },
+      paint: { "fill-color": "#2f7d4f", "fill-opacity": 0.15 },
     });
     map.addLayer({
       id: "draw-outline",
       type: "line",
       source: "draw",
       filter: ["==", ["geometry-type"], "Polygon"],
-      paint: { "line-color": "#6aa9ff", "line-width": 2, "line-dasharray": [2, 1] },
+      paint: { "line-color": "#2f7d4f", "line-width": 2, "line-dasharray": [2, 1] },
     });
 
     loadLibrary().catch(function (error) {

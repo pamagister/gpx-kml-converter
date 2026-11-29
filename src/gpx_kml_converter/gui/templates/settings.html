@@ -60,6 +60,21 @@
     </fieldset>
 
     <fieldset>
+      <legend>Map</legend>
+      <div class="field">
+        <label for="map_style">Map style</label>
+        <select id="map_style" name="map_style">
+          {% for style in map_styles %}
+          <option value="{{ style }}" {% if style == settings.map_style %}selected{% endif %}>
+            {{ style | capitalize }}
+          </option>
+          {% endfor %}
+        </select>
+        <span class="muted">Bright styles suit daytime use; Dark is available for night navigation.</span>
+      </div>
+    </fieldset>
+
+    <fieldset>
       <legend>Export</legend>
       <div class="field">
         <label for="export_tolerance">Default tolerance (deg)</label>

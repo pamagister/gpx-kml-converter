@@ -76,6 +76,40 @@ class TestSettings(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     save_settings(export_tolerance=-1.0)
 
+    def test_map_style_round_trip_and_default(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env = {
+                "GKML_CONFIG_DIR": temp_dir,
+                "GKML_DATA_DIR": temp_dir,
+                "GKML_CACHE_DIR": temp_dir,
+            }
+            with mock.patch.dict(os.environ, env, clear=False):
+                self.assertEqual(load_settings().map_style, "liberty")
+                save_settings(map_style="dark")
+                reloaded = load_settings()
+            self.assertEqual(reloaded.map_style, "dark")
+
+    def test_invalid_map_style_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env = {"GKML_CONFIG_DIR": temp_dir}
+            with mock.patch.dict(os.environ, env, clear=False):
+                with self.assertRaises(ValueError):
+                    save_settings(map_style="neon")
+
+    def test_unknown_map_style_in_file_falls_back_to_default(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env = {
+                "GKML_CONFIG_DIR": temp_dir,
+                "GKML_DATA_DIR": temp_dir,
+                "GKML_CACHE_DIR": temp_dir,
+            }
+            config_dir = Path(temp_dir)
+            config_dir.mkdir(parents=True, exist_ok=True)
+            (config_dir / "preferences.json").write_text('{"map_style": "neon"}', encoding="utf-8")
+            with mock.patch.dict(os.environ, env, clear=False):
+                settings = load_settings()
+            self.assertEqual(settings.map_style, "liberty")
+
 
 if __name__ == "__main__":
     unittest.main()
