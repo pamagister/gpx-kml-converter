@@ -1,11 +1,13 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from fastapi.testclient import TestClient
 from gpxpy.gpx import GPX, GPXTrack, GPXTrackPoint, GPXTrackSegment
 
-from gpx_kml_converter.config.settings import Settings
+from gpx_kml_converter.config.settings import Settings, SourceRoot, load_settings
 from gpx_kml_converter.db.schema import WorkspaceDatabase
 from gpx_kml_converter.gui.app import create_app
 from gpx_kml_converter.library.indexer import LibraryIndexer
@@ -223,6 +225,99 @@ class TestWebApp(unittest.TestCase):
             with self._seed_client(temp_dir) as client:
                 response = client.get("/export/download/..%2Fsecret.gpx")
             self.assertIn(response.status_code, (400, 404))
+
+    def test_settings_page_renders_current_preferences(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                data_dir=Path(temp_dir),
+                cache_dir=Path(temp_dir) / "cache",
+                open_browser=False,
+                export_tolerance=0.0007,
+                source_roots=(SourceRoot(path="/data/tracks", include_archives=False),),
+            )
+            with TestClient(create_app(settings)) as client:
+                response = client.get("/settings")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("/data/tracks", response.text)
+            self.assertIn("0.0007", response.text)
+            self.assertIn("Settings", response.text)
+
+    def test_settings_post_persists_roots_and_tolerance(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env = {
+                "GKML_CONFIG_DIR": temp_dir,
+                "GKML_DATA_DIR": temp_dir,
+                "GKML_CACHE_DIR": temp_dir,
+            }
+            settings = Settings(
+                data_dir=Path(temp_dir),
+                cache_dir=Path(temp_dir) / "cache",
+                open_browser=False,
+            )
+            with mock.patch.dict(os.environ, env, clear=False):
+                with TestClient(create_app(settings)) as client:
+                    response = client.post(
+                        "/settings",
+                        data={
+                            "root_path": "/data/tracks",
+                            "root_archives": "no",
+                            "export_tolerance": "0.0009",
+                        },
+                        follow_redirects=False,
+                    )
+                    self.assertEqual(response.status_code, 303)
+                    page = client.get("/settings?saved=1")
+                reloaded = load_settings()
+            self.assertIn("Settings saved", page.text)
+            self.assertEqual(reloaded.export_tolerance, 0.0009)
+            self.assertEqual(
+                reloaded.source_roots,
+                (SourceRoot(path="/data/tracks", include_archives=False),),
+            )
+
+    def test_settings_index_action_indexes_configured_roots(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "src"
+            source.mkdir()
+            gpx = GPX()
+            track = GPXTrack(name="Ridge")
+            segment = GPXTrackSegment()
+            segment.points.extend(
+                [
+                    GPXTrackPoint(latitude=47.0, longitude=8.0),
+                    GPXTrackPoint(latitude=47.1, longitude=8.1),
+                ]
+            )
+            track.segments.append(segment)
+            gpx.tracks.append(track)
+            (source / "ridge.gpx").write_text(gpx.to_xml(), encoding="utf-8")
+            settings = Settings(
+                data_dir=Path(temp_dir),
+                cache_dir=Path(temp_dir) / "cache",
+                open_browser=False,
+                source_roots=(SourceRoot(path=str(source)),),
+            )
+            with TestClient(create_app(settings)) as client:
+                response = client.post("/settings/index", follow_redirects=False)
+            self.assertEqual(response.status_code, 303)
+            self.assertIn("indexed=1", response.headers["location"])
+            database = WorkspaceDatabase(settings.workspace_path())
+            count = database.connect().execute("SELECT COUNT(*) AS c FROM files").fetchone()["c"]
+            database.close()
+            self.assertEqual(count, 1)
+
+    def test_map_page_uses_configured_default_export_tolerance(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                data_dir=Path(temp_dir),
+                cache_dir=Path(temp_dir) / "cache",
+                open_browser=False,
+                export_tolerance=0.0012,
+            )
+            with TestClient(create_app(settings)) as client:
+                response = client.get("/map")
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('value="0.0012"', response.text)
 
 
 if __name__ == "__main__":

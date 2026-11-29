@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <h1>Settings</h1>
+  <p class="muted">
+    Curate the directories that feed your library and set the default export quality.
+    Source files are only ever read, never modified.
+  </p>
+
+  {% if saved %}
+  <p class="notice">Settings saved.</p>
+  {% endif %}
+  {% if indexed %}
+  <p class="notice">Indexing finished: {{ indexed }} file(s) indexed.</p>
+  {% endif %}
+
+  <form method="post" action="/settings" class="settings-form">
+    <fieldset>
+      <legend>Curated directories</legend>
+      <p class="muted">
+        Each path is scanned recursively. Archives (.zip/.kmz) are included by default;
+        turn off "Archives" to skip them for a path.
+      </p>
+      {% if source_roots %}
+      <table class="settings-table">
+        <thead>
+          <tr><th>Path</th><th>Archives</th><th>Remove</th></tr>
+        </thead>
+        <tbody>
+          {% for root in source_roots %}
+          <tr>
+            <td><input type="text" name="root_path" value="{{ root.path }}"></td>
+            <td>
+              <select name="root_archives">
+                <option value="yes" {% if root.include_archives %}selected{% endif %}>Include</option>
+                <option value="no" {% if not root.include_archives %}selected{% endif %}>Skip</option>
+              </select>
+            </td>
+            <td>
+              <label class="checkbox">
+                <input type="checkbox" name="root_remove" value="{{ loop.index0 }}">
+                Remove
+              </label>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="muted">No directories configured yet.</p>
+      {% endif %}
+      <div class="new-root">
+        <label for="new_path">Add a directory</label>
+        <input id="new_path" type="text" name="new_path" placeholder="/home/paul/.../examples">
+        <label class="checkbox">
+          <input type="checkbox" name="new_archives" value="yes" checked>
+          Include archives
+        </label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Export</legend>
+      <div class="field">
+        <label for="export_tolerance">Default tolerance (deg)</label>
+        <input id="export_tolerance" type="number" name="export_tolerance" min="0"
+               step="0.0001" value="{{ settings.export_tolerance }}">
+        <span class="muted">0 = lossless. Higher values remove more track points.</span>
+      </div>
+    </fieldset>
+
+    <div class="settings-actions">
+      <button class="button primary" type="submit">Save settings</button>
+    </div>
+  </form>
+
+  <form method="post" action="/settings/index" class="settings-actions">
+    <button class="button" type="submit">Index configured directories now</button>
+  </form>
+</section>
+{% endblock %}

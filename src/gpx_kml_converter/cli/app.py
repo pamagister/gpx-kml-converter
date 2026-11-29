@@ -41,12 +41,17 @@ def doctor() -> None:
 
 @app.command()
 def index(
-    paths: Annotated[list[Path], typer.Argument(help="Source roots to scan and index.")],
+    paths: Annotated[
+        list[Path] | None,
+        typer.Argument(help="Source roots to scan. Defaults to the configured roots."),
+    ] = None,
     incremental: bool = typer.Option(
         True, "--incremental/--no-incremental", help="Skip unchanged files."
     ),
     include_archives: bool = typer.Option(
-        False, "--include-archives/--no-include-archives", help="Also index .zip/.kmz archives."
+        False,
+        "--include-archives/--no-include-archives",
+        help="Also index .zip/.kmz archives (explicit paths only).",
     ),
 ) -> None:
     """Scan and index GPX/KML files into the local library."""

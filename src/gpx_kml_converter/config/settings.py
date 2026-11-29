@@ -32,6 +32,19 @@ LOG_LEVELS = ("debug", "info", "warning", "error", "critical")
 
 
 @dataclass(frozen=True)
+class SourceRoot:
+    """A curated directory (or file) that feeds the central library.
+
+    ``include_archives`` controls whether ``.zip``/``.kmz`` files under this root
+    are indexed. It defaults to ``True`` (archives are included) and can be turned
+    off per path.
+    """
+
+    path: str
+    include_archives: bool = True
+
+
+@dataclass(frozen=True)
 class Settings:
     """Local server configuration and resolved application paths."""
 
@@ -43,6 +56,10 @@ class Settings:
     data_dir: Path = field(default_factory=default_data_dir)
     cache_dir: Path = field(default_factory=default_cache_dir)
     database_path: Path | None = None
+    #: Curated source roots indexed into the library (empty by default).
+    source_roots: tuple[SourceRoot, ...] = ()
+    #: Default track simplification tolerance in degrees for exports (0 = lossless).
+    export_tolerance: float = 0.0
 
     def workspace_path(self) -> Path:
         """Return the central SQLite library path."""
@@ -101,6 +118,30 @@ def _write_preferences(preferences: dict[str, object]) -> None:
             temporary.unlink()
 
 
+def _parse_source_roots(raw: object) -> tuple[SourceRoot, ...]:
+    """Parse the persisted source roots, skipping malformed entries."""
+    if not isinstance(raw, list):
+        return ()
+    roots: list[SourceRoot] = []
+    for entry in raw:
+        if isinstance(entry, dict):
+            path = entry.get("path")
+        else:
+            path = entry
+        if not isinstance(path, str) or not path.strip():
+            continue
+        include = True
+        if isinstance(entry, dict):
+            include = bool(entry.get("include_archives", True))
+        roots.append(SourceRoot(path=path.strip(), include_archives=include))
+    return tuple(roots)
+
+
+def _source_roots_to_json(roots: tuple[SourceRoot, ...]) -> list[dict[str, object]]:
+    """Serialize source roots for the preferences file."""
+    return [{"path": root.path, "include_archives": root.include_archives} for root in roots]
+
+
 def load_settings() -> Settings:
     """Return the runtime settings, applying persisted global preferences.
 
@@ -112,12 +153,20 @@ def load_settings() -> Settings:
     log_level = str(preferences.get("log_level", defaults.log_level)).lower()
     if log_level not in LOG_LEVELS:
         log_level = defaults.log_level
+    try:
+        export_tolerance = float(preferences.get("export_tolerance", defaults.export_tolerance))
+    except (TypeError, ValueError):
+        export_tolerance = defaults.export_tolerance
+    if export_tolerance < 0:
+        export_tolerance = defaults.export_tolerance
     return defaults.with_overrides(
         host=str(preferences.get("host", defaults.host)),
         port=int(preferences.get("port", defaults.port)),
         log_level=log_level,
         date_format=str(preferences.get("date_format", defaults.date_format)),
         open_browser=bool(preferences.get("open_browser", defaults.open_browser)),
+        source_roots=_parse_source_roots(preferences.get("source_roots")),
+        export_tolerance=export_tolerance,
     )
 
 
@@ -128,6 +177,8 @@ def save_settings(
     log_level: str | None = None,
     date_format: str | None = None,
     open_browser: bool | None = None,
+    source_roots: list[SourceRoot] | None = None,
+    export_tolerance: float | None = None,
 ) -> Settings:
     """Persist the given preferences and return the resulting settings."""
     preferences = _load_preferences()
@@ -144,5 +195,11 @@ def save_settings(
         if normalized not in LOG_LEVELS:
             raise ValueError(f"Unsupported log level: {log_level}")
         preferences["log_level"] = normalized
+    if source_roots is not None:
+        preferences["source_roots"] = _source_roots_to_json(tuple(source_roots))
+    if export_tolerance is not None:
+        if export_tolerance < 0:
+            raise ValueError("export_tolerance must be >= 0")
+        preferences["export_tolerance"] = export_tolerance
     _write_preferences(preferences)
     return load_settings()

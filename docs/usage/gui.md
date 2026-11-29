@@ -23,15 +23,39 @@ closes the page.
 
 ## Indexing a collection
 
-Indexing is performed from the CLI so that large collections can be scanned without blocking the
-browser:
+Indexing can be run from the CLI or triggered from the **Settings** page. To index a specific
+folder once:
 
 ```bash
 gpx-kml-converter index /path/to/collection
 ```
 
+To index the curated directories configured in **Settings**, run `index` with no arguments:
+
+```bash
+gpx-kml-converter index
+```
+
 The scan is incremental: unchanged files are skipped on re-scan. Archives (`.zip`, `.kmz`) are
-opt-in with `--include-archives`. Once indexed, the data is available immediately in the web UI.
+included by default and can be turned off per curated path in **Settings**; for an explicit path,
+use `--include-archives` / `--no-include-archives`. Once indexed, the data is available immediately
+in the web UI.
+
+## Settings page
+
+The **Settings** page is the place to curate the directories that feed the library and to set the
+default export quality:
+
+* **Curated directories:** add or remove source paths. Each path is scanned recursively. The
+  **Archives** toggle controls whether `.zip`/`.kmz` files under that path are indexed (included by
+  default, opt out per path).
+* **Default tolerance (deg):** the default Douglas–Peucker tolerance used by the export panel; `0`
+  keeps every point (lossless), higher values remove more track points.
+* **Index configured directories now:** runs an incremental index of the curated paths without
+  leaving the browser.
+
+Preferences are stored in `preferences.json` in the application configuration directory and survive
+restarts.
 
 ## Library page
 
@@ -63,8 +87,8 @@ default) and the indexed tracks, routes and POIs drawn as GeoJSON overlays.
 The export panel on the Map page exports the current selection:
 
 * **Layout:** a single combined `.gpx` (default) or two files (tracks + POIs).
-* **Simplification tolerance:** optional Douglas–Peucker tolerance in degrees; `0` keeps every
-  point.
+* **Simplification tolerance:** optional Douglas–Peucker tolerance in degrees, pre-filled with the
+  default from **Settings**; `0` keeps every point.
 * **Duplicates:** exact-duplicate files are skipped by default; enable the toggle to include them.
 * **Download:** the export is written to the application cache and offered as a download link.
 

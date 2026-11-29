@@ -34,14 +34,14 @@ gpx-kml-converter gui [--host HOST] [--port PORT] [--log-level LEVEL] [--open-br
 ### `index` — scan and index a collection
 
 ```bash
-gpx-kml-converter index [OPTIONS] PATHS...
+gpx-kml-converter index [OPTIONS] [PATHS]...
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `PATHS...` | — | One or more source roots to scan (required). |
+| `PATHS...` | configured roots | Source roots to scan. Omit to index the curated directories from the web **Settings** page. |
 | `--incremental` / `--no-incremental` | incremental | Skip unchanged files (size, mtime, hash). |
-| `--include-archives` / `--no-include-archives` | off | Also index `.zip` and `.kmz` archives. |
+| `--include-archives` / `--no-include-archives` | on per configured path | Also index `.zip` and `.kmz` archives for explicit paths. Configured paths use their own per-path archive setting. |
 
 The source roots are opened read-only and are never modified.
 

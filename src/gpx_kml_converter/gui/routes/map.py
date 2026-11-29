@@ -44,7 +44,11 @@ def map_page(request: Request) -> HTMLResponse:
     return TEMPLATES.TemplateResponse(
         request,
         "map.html",
-        {"page_title": "Map", "default_tolerance": DEFAULT_TOLERANCE},
+        {
+            "page_title": "Map",
+            "default_tolerance": DEFAULT_TOLERANCE,
+            "default_export_tolerance": request.app.state.settings.export_tolerance,
+        },
     )
 
 
