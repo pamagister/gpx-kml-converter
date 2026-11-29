@@ -260,8 +260,8 @@ Then run the auto-compaction step (§4.0) before starting Phase 5.
 - [ ] P5-W01: Rework PyInstaller targets (Makefile) to bundle the FastAPI web app + static/templates.
 - [ ] P5-W02: Update docs (`docs/index.md` → `make syncdocs`, web + CLI usage), remove tkinter
   references, refresh screenshots/notes.
-- [ ] P5-W03: Remove old tkinter GUI and `config-cli-gui` remnants; update/repair tests; run
-  `deptry`; ensure `make lint`/`make test` green.
+- [x] P5-W03: Remove old tkinter GUI and `config-cli-gui` remnants; update/repair tests; run
+  `deptry`; ensure `make lint`/`make test` green. (done first to establish a clean tree)
 - [ ] P5-W04: Performance validation on the real collection + final full test pass.
 
 **Acceptance criteria**

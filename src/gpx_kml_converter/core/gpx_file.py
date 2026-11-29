@@ -7,8 +7,6 @@ from pathlib import Path
 import gpxpy
 from gpxpy.gpx import GPX, GPXWaypoint, GPXXMLSyntaxException
 
-from gpx_kml_converter.core import logging
-
 
 def add_poi_to_gpx(
     input_path: str | Path,
@@ -81,12 +79,3 @@ def add_poi_to_gpx(
             temporary_path.unlink(missing_ok=True)
 
     return destination
-
-
-class GpxFiles:
-    def __init__(self, logger: logging.LoggerManager = None):
-        self.logger = logger
-        self.gpx_files: dict[Path:GPX] = {}
-
-    def add_file(self, file_path: str | Path | list[str]) -> None:
-        pass

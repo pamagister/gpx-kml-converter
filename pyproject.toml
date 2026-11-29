@@ -8,20 +8,16 @@ authors = [
 readme = "docs/index.md"
 requires-python = ">=3.11,<3.14"
 dependencies = [
-    "config-cli-gui>=0.3.10",
     "fastapi>=0.165.0",
     "fastkml>=1.1.0",
-    "geopandas>=1.1.0",
     "gpxpy>=1.6.2",
     "jinja2>=3.1.6",
     "lxml>=5.0.0",
-    "matplotlib>=3.10.3",
     "pygeoif>=1.5.1",
     "pyproj>=3.7.0",
     "python-multipart>=0.0.34",
     "shapely>=2.1.1",
     "srtm-py>=0.3.7",
-    "ttkbootstrap>=1.20.3",
     "typer>=0.29.3",
     "uvicorn>=0.55.0",
 ]
@@ -69,7 +65,10 @@ gpx_kml_converter = [
 ]
 
 [tool.deptry]
-per_rule_ignores = { DEP002 = ["lxml"] }
+# jinja2 and python-multipart are used indirectly through FastAPI/Starlette;
+# lxml is required by fastkml. starlette and pydantic are imported directly but
+# ship as transitive dependencies of fastapi.
+per_rule_ignores = { DEP002 = ["lxml", "jinja2", "python-multipart"], DEP003 = ["starlette", "pydantic"] }
 
 [tool.ruff]
 line-length = 100
