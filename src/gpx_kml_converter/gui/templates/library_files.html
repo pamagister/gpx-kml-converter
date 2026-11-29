@@ -3,6 +3,7 @@
   <table class="data">
     <thead>
       <tr>
+        <th scope="col">Select</th>
         <th>File</th>
         <th>Type</th>
         <th>Status</th>
@@ -16,7 +17,21 @@
     <tbody>
       {% for file in files %}
       <tr>
-        <td class="wrap" title="{{ file.relative_path }}">{{ file.filename }}</td>
+        <td>
+          <input type="checkbox" data-file-select value="{{ file.id }}"
+                 aria-label="Select all artifacts in {{ file.filename }}"
+                 {% if file.track_count + file.route_count + file.waypoint_count == 0 %}disabled{% endif %}>
+        </td>
+        <td class="wrap" title="{{ file.source_root_path }}/{{ file.relative_path }}">
+          {{ file.filename }}
+          <div class="muted file-location">{{ file.source_root_path }}{% if file.folder_path %}/{{ file.folder_path }}{% endif %}</div>
+          <button class="button ghost small" type="button" data-select-folder
+                  data-source-root-id="{{ file.source_root_id }}"
+                  data-folder-path="{{ file.folder_path }}"
+                  aria-label="Select all files in {{ file.source_root_path }}{% if file.folder_path %}/{{ file.folder_path }}{% endif %}">
+            {% if file.folder_path %}Select folder{% else %}Select source root{% endif %}
+          </button>
+        </td>
         <td><span class="badge">{{ file.ext }}</span></td>
         <td>
           {% if file.parse_status == 'ok' %}
@@ -46,7 +61,7 @@
       </tr>
       {% else %}
       <tr>
-        <td colspan="8" class="muted">No files match the current filter.</td>
+        <td colspan="9" class="muted">No files match the current filter.</td>
       </tr>
       {% endfor %}
     </tbody>

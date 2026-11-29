@@ -17,6 +17,17 @@
 </section>
 
 <section class="panel">
+  <div class="library-selection-toolbar">
+    <p class="selection-summary" data-library-selection-summary aria-live="polite">
+      No artifacts selected.
+    </p>
+    <div class="toolbar">
+      <button class="button" type="button" data-select-matching>Select all matching files</button>
+      <button class="button ghost" type="button" data-clear-selection>Clear selection</button>
+      <a class="button primary" href="/map">Map and export</a>
+    </div>
+  </div>
+  <p class="muted" data-library-selection-status role="status"></p>
   <form class="toolbar"
         hx-get="/library/files"
         hx-target="#file-results"
@@ -52,4 +63,6 @@
     {% include "library_files.html" %}
   </div>
 </section>
+<script src="/static/selection-state.js"></script>
+<script src="/static/library.js" defer></script>
 {% endblock %}

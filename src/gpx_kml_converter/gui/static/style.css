@@ -208,6 +208,32 @@ h2 {
   margin-bottom: 1rem;
 }
 
+.library-selection-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.25rem;
+}
+
+.library-selection-toolbar .selection-summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+.file-location {
+  margin-top: 0.15rem;
+  overflow-wrap: anywhere;
+  font-size: 0.75rem;
+}
+
+.button.small {
+  margin-top: 0.25rem;
+  padding: 0.15rem 0.4rem;
+  font-size: 0.75rem;
+}
+
 .field {
   display: flex;
   flex-direction: column;

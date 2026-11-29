@@ -94,6 +94,9 @@ class TestWebApp(unittest.TestCase):
                 self.assertEqual(page.status_code, 200)
                 self.assertIn("alpha.gpx", page.text)
                 self.assertIn("beta.gpx", page.text)
+                self.assertIn("data-file-select", page.text)
+                self.assertIn("Select source root", page.text)
+                self.assertIn("/static/library.js", page.text)
 
                 filtered = client.get("/library/files", params={"q": "alpha"})
                 self.assertEqual(filtered.status_code, 200)
@@ -230,6 +233,22 @@ class TestWebApp(unittest.TestCase):
                 expanded = client.post("/api/selection/files", json={"file_ids": [file_id]})
                 self.assertEqual(expanded.status_code, 200)
                 self.assertEqual(expanded.json()["items"], [{"kind": "track", "id": track_id}])
+                self.assertEqual(
+                    expanded.json()["file_items"][str(file_id)],
+                    [{"kind": "track", "id": track_id}],
+                )
+
+                root_id = (
+                    client.app.state.database.connect()
+                    .execute("SELECT source_root_id FROM files WHERE id = ?", (file_id,))
+                    .fetchone()["source_root_id"]
+                )
+                folder = client.post(
+                    "/api/selection/folder",
+                    json={"source_root_id": root_id, "relative_path": ""},
+                )
+                self.assertEqual(folder.status_code, 200)
+                self.assertEqual(folder.json()["items"], [{"kind": "track", "id": track_id}])
 
                 filtered = client.post("/api/selection/filter", json={"query": "ridge"})
                 self.assertEqual(filtered.status_code, 200)

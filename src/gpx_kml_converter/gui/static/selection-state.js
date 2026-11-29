@@ -87,12 +87,22 @@
   }
 
   function remove(item) {
+    return removeMany([item]);
+  }
+
+  function removeMany(items) {
     var state = read();
-    var target = key(item);
-    state.items = state.items.filter(function (candidate) {
-      return key(candidate) !== target;
+    var targets = {};
+    (items || []).forEach(function (item) {
+      var normalized = normalize({ items: [item] }).items[0];
+      if (normalized) {
+        targets[key(normalized)] = true;
+      }
     });
-    if (state.focus && key(state.focus) === target) {
+    state.items = state.items.filter(function (candidate) {
+      return !targets[key(candidate)];
+    });
+    if (state.focus && targets[key(state.focus)]) {
       state.focus = state.items[0] || null;
     }
     return write(state);
@@ -127,6 +137,7 @@
     get: read,
     add: add,
     remove: remove,
+    removeMany: removeMany,
     toggle: toggle,
     focus: focus,
     clear: clear,

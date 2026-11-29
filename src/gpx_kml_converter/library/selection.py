@@ -7,7 +7,11 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
-from gpx_kml_converter.library.catalog import FileFilter, matching_file_ids
+from gpx_kml_converter.library.catalog import (
+    FileFilter,
+    matching_file_ids,
+    matching_file_ids_in_folder,
+)
 
 ArtifactKind = Literal["track", "route", "waypoint"]
 ARTIFACT_TABLES = {
@@ -103,6 +107,16 @@ def artifacts_for_files(
     if missing:
         raise ValueError(f"Selected files are no longer available: {', '.join(map(str, missing))}.")
     return refs
+
+
+def artifacts_for_folder(
+    connection: sqlite3.Connection,
+    source_root_id: int,
+    relative_path: str,
+) -> list[ArtifactRef]:
+    """Expand a source-root-relative folder to all indexed child artifacts."""
+    file_ids = matching_file_ids_in_folder(connection, source_root_id, relative_path)
+    return artifacts_for_files(connection, file_ids)
 
 
 def artifacts_for_filter(connection: sqlite3.Connection, filter_: FileFilter) -> list[ArtifactRef]:

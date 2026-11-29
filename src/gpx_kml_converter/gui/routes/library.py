@@ -7,6 +7,8 @@ All queries are read-only; source files are never touched.
 
 from __future__ import annotations
 
+from pathlib import PurePosixPath
+
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse
 
@@ -50,6 +52,9 @@ def _build_filter(q: str, parse_status: str, ext: str, page: int, page_size: int
 def _page_context(connection, filter_: FileFilter, page: int, page_size: int) -> dict:
     """Assemble the template context for the file table partial."""
     rows, total = query_files(connection, filter_)
+    for row in rows:
+        parent = PurePosixPath(row["relative_path"]).parent
+        row["folder_path"] = "" if parent == PurePosixPath(".") else parent.as_posix()
     page_count = max(1, (total + page_size - 1) // page_size)
     return {
         "files": rows,

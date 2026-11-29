@@ -20,6 +20,7 @@ from gpx_kml_converter.library.selection import (
     ArtifactRef,
     artifacts_for_files,
     artifacts_for_filter,
+    artifacts_for_folder,
     resolve_artifacts,
     summarize_selection,
 )
@@ -45,6 +46,13 @@ class FileSelectionRequest(BaseModel):
     """File IDs whose indexed artifacts should be selected."""
 
     file_ids: list[int]
+
+
+class FolderSelectionRequest(BaseModel):
+    """A source-root-relative folder whose indexed artifacts should be selected."""
+
+    source_root_id: int = Field(gt=0)
+    relative_path: str = ""
 
 
 class FilterSelectionRequest(BaseModel):
@@ -93,6 +101,27 @@ def select_files(request: Request, body: FileSelectionRequest) -> JSONResponse:
     connection = request.app.state.database.connect()
     try:
         refs = artifacts_for_files(connection, body.file_ids)
+        items = resolve_artifacts(connection, refs)
+    except ValueError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+    file_items = {str(file_id): [] for file_id in dict.fromkeys(body.file_ids)}
+    for item in items:
+        file_items[str(item["file_id"])].append({"kind": item["kind"], "id": item["id"]})
+    return JSONResponse(
+        {
+            "items": [{"kind": item.kind, "id": item.id} for item in refs],
+            "file_items": file_items,
+            "summary": summarize_selection(items),
+        }
+    )
+
+
+@router.post("/api/selection/folder")
+def select_folder(request: Request, body: FolderSelectionRequest) -> JSONResponse:
+    """Expand a folder within one source root to all indexed child artifacts."""
+    connection = request.app.state.database.connect()
+    try:
+        refs = artifacts_for_folder(connection, body.source_root_id, body.relative_path)
         items = resolve_artifacts(connection, refs)
     except ValueError as error:
         return JSONResponse({"error": str(error)}, status_code=400)

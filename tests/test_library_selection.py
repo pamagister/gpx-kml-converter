@@ -1,6 +1,6 @@
 import tempfile
 import unittest
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from gpx_kml_converter.db.schema import WorkspaceDatabase
 from gpx_kml_converter.library.catalog import FileFilter
@@ -15,6 +15,7 @@ from gpx_kml_converter.library.selection import (
     ArtifactRef,
     artifacts_for_files,
     artifacts_for_filter,
+    artifacts_for_folder,
     resolve_artifacts,
     summarize_selection,
 )
@@ -95,6 +96,47 @@ class TestSelectionServices(unittest.TestCase):
                 ("waypoint", self.waypoint_id),
             },
         )
+
+    def test_folder_selection_is_root_scoped_and_respects_directory_boundaries(self):
+        other_root = self.connection.execute(
+            "INSERT INTO source_roots(path, created_at) VALUES(?, ?)",
+            ("/other", "now"),
+        ).lastrowid
+        rows = [
+            (self.root_id, "hikes/inside.gpx", 10),
+            (self.root_id, "hikes/alpine/nested.gpx", 11),
+            (self.root_id, "hikes-old/sibling.gpx", 12),
+            (other_root, "hikes/other-root.gpx", 13),
+        ]
+        expected = set()
+        for root_id, relative_path, track_id in rows:
+            cursor = self.connection.execute(
+                "INSERT INTO files(source_root_id, abs_path, relative_path, filename, ext, "
+                "created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)",
+                (
+                    root_id,
+                    f"/source-{root_id}/{relative_path}",
+                    relative_path,
+                    PurePosixPath(relative_path).name,
+                    ".gpx",
+                    "now",
+                    "now",
+                ),
+            )
+            file_id = cursor.lastrowid
+            cursor = self.connection.execute(
+                "INSERT INTO tracks(file_id, name) VALUES(?, ?)",
+                (file_id, f"Track {track_id}"),
+            )
+            if root_id == self.root_id and relative_path.startswith("hikes/"):
+                expected.add(("track", cursor.lastrowid))
+
+        refs = artifacts_for_folder(self.connection, self.root_id, "hikes")
+        self.assertEqual({(ref.kind, ref.id) for ref in refs}, expected)
+
+    def test_folder_selection_rejects_paths_outside_source_root(self):
+        with self.assertRaisesRegex(ValueError, "stay inside"):
+            artifacts_for_folder(self.connection, self.root_id, "../other")
 
     def test_filter_selection_ignores_catalog_pagination(self):
         refs = artifacts_for_filter(

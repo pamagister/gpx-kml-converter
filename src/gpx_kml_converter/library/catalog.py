@@ -9,12 +9,14 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from gpx_kml_converter.library.dedup import duplicate_file_ids
 
 #: Columns returned for each file row in the browser.
 FILE_COLUMNS = (
     "id",
+    "source_root_id",
     "relative_path",
     "filename",
     "ext",
@@ -86,9 +88,51 @@ def matching_file_ids(connection: sqlite3.Connection, filter_: FileFilter) -> li
     filter_ = filter_.normalized()
     clause, params = _where_clause(filter_)
     rows = connection.execute(
-        f"SELECT id FROM files {clause} ORDER BY relative_path",
+        f"SELECT id FROM files {clause} ORDER BY source_root_id, relative_path",
         params,
     ).fetchall()
+    return [int(row["id"]) for row in rows]
+
+
+def matching_file_ids_in_folder(
+    connection: sqlite3.Connection,
+    source_root_id: int,
+    relative_path: str,
+) -> list[int]:
+    """Return all indexed files in a source-root-relative folder subtree."""
+    if source_root_id <= 0:
+        raise ValueError("Source root IDs must be positive integers.")
+    root = connection.execute(
+        "SELECT id FROM source_roots WHERE id = ?", (source_root_id,)
+    ).fetchone()
+    if root is None:
+        raise ValueError(f"Selected source root is no longer available: {source_root_id}.")
+
+    raw_path = relative_path.strip()
+    if "\\" in raw_path:
+        raise ValueError("Folder paths must use forward slashes.")
+    if raw_path in ("", "."):
+        folder = ""
+    else:
+        path = PurePosixPath(raw_path)
+        if path.is_absolute() or any(part in (".", "..") for part in path.parts):
+            raise ValueError("Folder paths must stay inside their source root.")
+        folder = path.as_posix()
+
+    if folder:
+        prefix = f"{folder}/"
+        rows = connection.execute(
+            "SELECT id FROM files WHERE source_root_id = ? "
+            "AND substr(relative_path, 1, ?) = ? ORDER BY relative_path",
+            (source_root_id, len(prefix), prefix),
+        ).fetchall()
+    else:
+        rows = connection.execute(
+            "SELECT id FROM files WHERE source_root_id = ? ORDER BY relative_path",
+            (source_root_id,),
+        ).fetchall()
+    if not rows:
+        raise ValueError(f"Selected folder is no longer available: {relative_path!r}.")
     return [int(row["id"]) for row in rows]
 
 
@@ -103,15 +147,18 @@ def query_files(
     filter_ = (filter_ or FileFilter()).normalized()
     clause, params = _where_clause(filter_)
     total = count_files(connection, filter_)
-    columns = ", ".join(FILE_COLUMNS)
+    columns = ", ".join(f"files.{column}" for column in FILE_COLUMNS)
     rows = connection.execute(
-        f"SELECT {columns} FROM files {clause} ORDER BY relative_path LIMIT ? OFFSET ?",
+        f"SELECT {columns}, source_roots.path AS source_root_path "
+        "FROM files JOIN source_roots ON source_roots.id = files.source_root_id "
+        f"{clause} ORDER BY files.source_root_id, files.relative_path LIMIT ? OFFSET ?",
         [*params, filter_.limit, filter_.offset],
     ).fetchall()
     duplicates = duplicate_file_ids(connection)
     result: list[dict] = []
     for row in rows:
         record = {key: row[key] for key in FILE_COLUMNS}
+        record["source_root_path"] = row["source_root_path"]
         record["is_exact_duplicate"] = record["id"] in duplicates
         result.append(record)
     return result, total
