@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from typing import Annotated
+
 import typer
 
 from gpx_kml_converter.cli.commands import doctor as doctor_command
 from gpx_kml_converter.cli.commands import gui as gui_command
+from gpx_kml_converter.cli.commands import index as index_command
 
 app = typer.Typer(
     add_completion=False,
@@ -30,6 +34,22 @@ def gui(
 def doctor() -> None:
     """Check the local environment and library health."""
     raise SystemExit(doctor_command.run())
+
+
+@app.command()
+def index(
+    paths: Annotated[list[Path], typer.Argument(help="Source roots to scan and index.")],
+    incremental: bool = typer.Option(
+        True, "--incremental/--no-incremental", help="Skip unchanged files."
+    ),
+    include_archives: bool = typer.Option(
+        False, "--include-archives/--no-include-archives", help="Also index .zip/.kmz archives."
+    ),
+) -> None:
+    """Scan and index GPX/KML files into the local library."""
+    raise SystemExit(
+        index_command.run(paths=paths, incremental=incremental, include_archives=include_archives)
+    )
 
 
 def main() -> int:
