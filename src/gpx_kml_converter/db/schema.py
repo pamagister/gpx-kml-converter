@@ -1,4 +1,4 @@
-"""SQLite library schema and forward-only migrations.
+"""SQLite library schema for a fresh local library database.
 
 The library stores parsed GPX/KML artifacts (tracks, routes, waypoints), file
 metadata, content hashes and bounding boxes. Original files stay in place and are
@@ -13,7 +13,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import TracebackType
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 INITIAL_SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -95,6 +95,17 @@ CREATE TABLE IF NOT EXISTS waypoints (
     symbol      TEXT
 );
 
+CREATE TABLE IF NOT EXISTS saved_regions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    min_lat    REAL NOT NULL,
+    min_lon    REAL NOT NULL,
+    max_lat    REAL NOT NULL,
+    max_lon    REAL NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_files_root ON files(source_root_id);
 CREATE INDEX IF NOT EXISTS idx_files_sha256 ON files(sha256);
 CREATE INDEX IF NOT EXISTS idx_files_bbox
@@ -105,11 +116,6 @@ CREATE INDEX IF NOT EXISTS idx_routes_file ON routes(file_id);
 CREATE INDEX IF NOT EXISTS idx_routes_signature ON routes(signature);
 CREATE INDEX IF NOT EXISTS idx_waypoints_file ON waypoints(file_id);
 """
-
-#: Version -> SQL script. Add new versions here and bump ``SCHEMA_VERSION``.
-MIGRATIONS: dict[int, str] = {
-    1: INITIAL_SCHEMA,
-}
 
 
 def connect(db_path: str | Path) -> sqlite3.Connection:
@@ -142,24 +148,21 @@ def write_version(connection: sqlite3.Connection, version: int) -> None:
 
 
 def ensure_schema(connection: sqlite3.Connection) -> int:
-    """Create or migrate the library schema and return its version."""
-    connection.execute(
-        "CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
-    )
-    current = read_version(connection)
-    if current > SCHEMA_VERSION:
-        raise RuntimeError(
-            f"database schema {current} is newer than supported schema {SCHEMA_VERSION}"
-        )
+    """Create a fresh library schema; existing incompatible databases are not migrated."""
+    has_meta = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_meta'"
+    ).fetchone()
+    if has_meta:
+        current = read_version(connection)
+        if current not in (0, SCHEMA_VERSION):
+            raise RuntimeError(
+                f"library database schema {current} is incompatible with {SCHEMA_VERSION}; "
+                "remove the derived library database and re-index source roots"
+            )
 
-    for version in sorted(MIGRATIONS):
-        if version <= current:
-            continue
-        connection.executescript(MIGRATIONS[version])
-        write_version(connection, version)
-        connection.commit()
-        current = version
-
+    connection.executescript(INITIAL_SCHEMA)
+    write_version(connection, SCHEMA_VERSION)
+    connection.commit()
     return SCHEMA_VERSION
 
 
@@ -174,7 +177,12 @@ class WorkspaceDatabase:
         """Open the library database once and ensure its schema exists."""
         if self._connection is None:
             self._connection = connect(self.db_path)
-            ensure_schema(self._connection)
+            try:
+                ensure_schema(self._connection)
+            except Exception:
+                self._connection.close()
+                self._connection = None
+                raise
         return self._connection
 
     def close(self) -> None:

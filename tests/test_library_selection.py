@@ -1,0 +1,152 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from gpx_kml_converter.db.schema import WorkspaceDatabase
+from gpx_kml_converter.library.catalog import FileFilter
+from gpx_kml_converter.library.regions import (
+    create_saved_region,
+    delete_saved_region,
+    list_saved_regions,
+    query_saved_region,
+    rename_saved_region,
+)
+from gpx_kml_converter.library.selection import (
+    ArtifactRef,
+    artifacts_for_files,
+    artifacts_for_filter,
+    resolve_artifacts,
+    summarize_selection,
+)
+
+
+class TestSelectionServices(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.database = WorkspaceDatabase(Path(self.temp_dir.name) / "library.sqlite3")
+        self.connection = self.database.connect()
+        self.connection.execute(
+            "INSERT INTO source_roots(path, created_at) VALUES(?, ?)",
+            ("/tracks", "now"),
+        )
+        self.root_id = self.connection.execute(
+            "SELECT id FROM source_roots WHERE path = '/tracks'"
+        ).fetchone()["id"]
+        self.connection.execute(
+            "INSERT INTO files(source_root_id, abs_path, relative_path, filename, ext, "
+            "created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)",
+            (self.root_id, "/tracks/hike.gpx", "hike.gpx", "hike.gpx", ".gpx", "now", "now"),
+        )
+        self.file_id = self.connection.execute(
+            "SELECT id FROM files WHERE abs_path = '/tracks/hike.gpx'"
+        ).fetchone()["id"]
+        self.connection.execute(
+            "INSERT INTO tracks(file_id, name, point_count, distance_m, geometry_json, "
+            "bbox_min_lat, bbox_min_lon, bbox_max_lat, bbox_max_lon) "
+            "VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                self.file_id,
+                "Hike",
+                2,
+                1200,
+                '{"type":"LineString","coordinates":[[8,47,100],[8.1,47.1,150]]}',
+                47,
+                8,
+                47.1,
+                8.1,
+            ),
+        )
+        self.track_id = self.connection.execute(
+            "SELECT id FROM tracks WHERE file_id = ?", (self.file_id,)
+        ).fetchone()["id"]
+        self.connection.execute(
+            "INSERT INTO routes(file_id, name, point_count, distance_m, geometry_json) "
+            "VALUES(?, ?, ?, ?, ?)",
+            (
+                self.file_id,
+                "Ridge route",
+                2,
+                500,
+                '{"type":"LineString","coordinates":[[8,47],[8.1,47.1]]}',
+            ),
+        )
+        self.route_id = self.connection.execute(
+            "SELECT id FROM routes WHERE file_id = ?", (self.file_id,)
+        ).fetchone()["id"]
+        self.connection.execute(
+            "INSERT INTO waypoints(file_id, name, lat, lon, ele) VALUES(?, ?, ?, ?, ?)",
+            (self.file_id, "Summit", 47.05, 8.05, 900),
+        )
+        self.waypoint_id = self.connection.execute(
+            "SELECT id FROM waypoints WHERE file_id = ?", (self.file_id,)
+        ).fetchone()["id"]
+
+    def tearDown(self):
+        self.database.close()
+        self.temp_dir.cleanup()
+
+    def test_file_selection_expands_to_all_artifact_kinds(self):
+        refs = artifacts_for_files(self.connection, [self.file_id, self.file_id])
+        self.assertEqual(
+            {(ref.kind, ref.id) for ref in refs},
+            {
+                ("track", self.track_id),
+                ("route", self.route_id),
+                ("waypoint", self.waypoint_id),
+            },
+        )
+
+    def test_filter_selection_ignores_catalog_pagination(self):
+        refs = artifacts_for_filter(
+            self.connection,
+            FileFilter(query="hike", limit=1, offset=25),
+        )
+        self.assertIn(ArtifactRef("track", self.track_id), refs)
+
+    def test_selection_deduplicates_ids_and_sums_line_distances(self):
+        items = resolve_artifacts(
+            self.connection,
+            [
+                ArtifactRef("track", self.track_id),
+                ArtifactRef("track", self.track_id),
+                ArtifactRef("route", self.route_id),
+                ArtifactRef("waypoint", self.waypoint_id),
+            ],
+        )
+        self.assertEqual(
+            summarize_selection(items),
+            {
+                "track": 1,
+                "route": 1,
+                "waypoint": 1,
+                "total": 3,
+                "distance_m": 1700.0,
+            },
+        )
+
+    def test_unknown_artifact_ids_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, "no longer available"):
+            resolve_artifacts(self.connection, [ArtifactRef("track", 999)])
+
+    def test_saved_region_is_named_and_requeries_current_library(self):
+        region = create_saved_region(self.connection, "Alpine", (46.9, 7.9, 47.2, 8.2))
+        applied = query_saved_region(self.connection, region["id"])
+        self.assertEqual(applied["counts"]["track"], 1)
+        self.assertIn({"kind": "track", "id": self.track_id}, applied["items"])
+
+        renamed = rename_saved_region(self.connection, region["id"], "North ridge")
+        self.assertEqual(renamed["name"], "North ridge")
+        self.assertEqual(len(list_saved_regions(self.connection)), 1)
+        delete_saved_region(self.connection, region["id"])
+        self.assertEqual(list_saved_regions(self.connection), [])
+
+    def test_saved_region_rejects_duplicate_names_and_invalid_bounds(self):
+        create_saved_region(self.connection, "Alpine", (46.9, 7.9, 47.2, 8.2))
+        with self.assertRaisesRegex(ValueError, "already exists"):
+            create_saved_region(self.connection, "alpine", (46.9, 7.9, 47.2, 8.2))
+        with self.assertRaisesRegex(ValueError, "minimum coordinates"):
+            create_saved_region(self.connection, "Invalid", (48, 9, 47, 8))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -191,6 +191,50 @@ class TestWebApp(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["counts"]["total"], 0)
 
+    def test_saved_regions_are_persistent_and_apply_to_current_library(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                created = client.post(
+                    "/api/regions",
+                    json={"name": "Alpine", "bbox": [46.5, 7.5, 47.5, 8.5]},
+                )
+                self.assertEqual(created.status_code, 201)
+                region = created.json()["region"]
+
+                applied = client.post(f"/api/regions/{region['id']}/selection")
+                self.assertEqual(applied.status_code, 200)
+                self.assertEqual(applied.json()["counts"]["track"], 1)
+                self.assertEqual(applied.json()["items"][0]["kind"], "track")
+
+                renamed = client.patch(f"/api/regions/{region['id']}", json={"name": "Mountain"})
+                self.assertEqual(renamed.json()["region"]["name"], "Mountain")
+                self.assertEqual(
+                    client.get("/api/regions").json()["regions"][0]["name"], "Mountain"
+                )
+                self.assertEqual(client.delete(f"/api/regions/{region['id']}").status_code, 200)
+
+    def test_selection_endpoints_resolve_ids_and_expand_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                features = client.get("/api/map/features").json()["features"]
+                track_id = features[0]["properties"]["id"]
+                resolved = client.post(
+                    "/api/selection/resolve",
+                    json={"items": [{"kind": "track", "id": track_id}]},
+                )
+                self.assertEqual(resolved.status_code, 200)
+                self.assertEqual(resolved.json()["summary"]["track"], 1)
+                self.assertEqual(resolved.json()["items"][0]["name"], "Ridge")
+
+                file_id = features[0]["properties"]["file_id"]
+                expanded = client.post("/api/selection/files", json={"file_ids": [file_id]})
+                self.assertEqual(expanded.status_code, 200)
+                self.assertEqual(expanded.json()["items"], [{"kind": "track", "id": track_id}])
+
+                filtered = client.post("/api/selection/filter", json={"query": "ridge"})
+                self.assertEqual(filtered.status_code, 200)
+                self.assertEqual(filtered.json()["items"], [{"kind": "track", "id": track_id}])
+
     def test_region_requires_bbox_or_polygon(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             with self._seed_client(temp_dir) as client:

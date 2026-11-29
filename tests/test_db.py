@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,14 +11,18 @@ from gpx_kml_converter.db.schema import (
 
 
 class TestSchema(unittest.TestCase):
-    def test_fresh_database_migrates_to_current_version(self):
+    def test_fresh_database_uses_current_schema(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             database = WorkspaceDatabase(Path(temp_dir) / "library.sqlite3")
             connection = database.connect()
             self.assertEqual(read_version(connection), SCHEMA_VERSION)
+            table = connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'saved_regions'"
+            ).fetchone()
+            self.assertIsNotNone(table)
             database.close()
 
-    def test_reopening_is_idempotent(self):
+    def test_reopening_fresh_database_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "library.sqlite3"
             first = WorkspaceDatabase(path)
@@ -27,6 +32,22 @@ class TestSchema(unittest.TestCase):
             connection = second.connect()
             self.assertEqual(read_version(connection), SCHEMA_VERSION)
             second.close()
+
+    def test_existing_database_is_rejected_without_migration(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "library.sqlite3"
+            connection = sqlite3.connect(path)
+            connection.execute(
+                "CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
+            connection.execute("INSERT INTO schema_meta(key, value) VALUES('schema_version', '1')")
+            connection.commit()
+            connection.close()
+
+            database = WorkspaceDatabase(path)
+            with self.assertRaisesRegex(RuntimeError, "remove the derived library database"):
+                database.connect()
+            self.assertIsNone(database._connection)
 
     def test_insert_file_and_track_with_foreign_key(self):
         with tempfile.TemporaryDirectory() as temp_dir:

@@ -81,6 +81,17 @@ def count_files(connection: sqlite3.Connection, filter_: FileFilter) -> int:
     return int(row["c"]) if row else 0
 
 
+def matching_file_ids(connection: sqlite3.Connection, filter_: FileFilter) -> list[int]:
+    """Return every file ID matching a filter, independent of pagination."""
+    filter_ = filter_.normalized()
+    clause, params = _where_clause(filter_)
+    rows = connection.execute(
+        f"SELECT id FROM files {clause} ORDER BY relative_path",
+        params,
+    ).fetchall()
+    return [int(row["id"]) for row in rows]
+
+
 def query_files(
     connection: sqlite3.Connection, filter_: FileFilter | None = None
 ) -> tuple[list[dict], int]:

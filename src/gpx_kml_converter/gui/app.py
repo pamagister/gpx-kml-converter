@@ -17,7 +17,7 @@ from starlette.types import Scope
 from gpx_kml_converter.config.settings import Settings, load_settings
 from gpx_kml_converter.db.schema import WorkspaceDatabase
 from gpx_kml_converter.gui.routes import export as export_routes
-from gpx_kml_converter.gui.routes import health, library
+from gpx_kml_converter.gui.routes import health, library, selection
 from gpx_kml_converter.gui.routes import map as map_routes
 from gpx_kml_converter.gui.routes import settings as settings_routes
 from gpx_kml_converter.gui.templating import BASE_DIR
@@ -66,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(library.router)
     app.include_router(map_routes.router)
+    app.include_router(selection.router)
     app.include_router(export_routes.router)
     app.include_router(settings_routes.router)
 
