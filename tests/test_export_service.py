@@ -176,6 +176,62 @@ class TestExportService(unittest.TestCase):
                 self._export(database, ExportOptions(mode="bogus"), Path(temp_dir) / "o")
             database.close()
 
+    def test_mixed_kind_selection_exports_all_kinds(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir) / "src"
+            root.mkdir()
+            gpx = GPX()
+            track = GPXTrack(name="Mixed track")
+            segment = GPXTrackSegment()
+            segment.points.extend(
+                [
+                    GPXTrackPoint(latitude=47.0, longitude=8.0),
+                    GPXTrackPoint(latitude=47.1, longitude=8.1),
+                ]
+            )
+            track.segments.append(segment)
+            gpx.tracks.append(track)
+            gpx.waypoints.append(GPXWaypoint(latitude=47.05, longitude=8.05, name="Mixed POI"))
+            (root / "mixed.gpx").write_text(gpx.to_xml(), encoding="utf-8")
+            database = WorkspaceDatabase(Path(temp_dir) / "library.sqlite3")
+            LibraryIndexer(database).index([root])
+            connection = database.connect()
+            track_id = connection.execute("SELECT id FROM tracks").fetchone()["id"]
+            waypoint_id = connection.execute("SELECT id FROM waypoints").fetchone()["id"]
+            result = build_export(
+                connection,
+                ExportOptions(mode="combined", skip_duplicates=False),
+                selected=[ArtifactRef("track", track_id), ArtifactRef("waypoint", waypoint_id)],
+                output_dir=Path(temp_dir) / "selected",
+            )
+            self.assertEqual(result.tracks, 1)
+            self.assertEqual(result.waypoints, 1)
+            parsed = gpxpy.parse(result.files[0].read_text(encoding="utf-8"))
+            self.assertEqual(len(parsed.tracks), 1)
+            self.assertEqual(len(parsed.waypoints), 1)
+            database.close()
+
+    def test_selected_export_leaves_source_checksums_unchanged(self):
+        import hashlib
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = _seed_library(temp_dir)
+            connection = database.connect()
+            source_files = sorted((Path(temp_dir) / "src").glob("*.gpx"))
+            before = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in source_files}
+            track_id = connection.execute("SELECT id FROM tracks ORDER BY id LIMIT 1").fetchone()[
+                "id"
+            ]
+            build_export(
+                connection,
+                ExportOptions(mode="combined", skip_duplicates=False),
+                selected=[ArtifactRef("track", track_id)],
+                output_dir=Path(temp_dir) / "selected",
+            )
+            after = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in source_files}
+            self.assertEqual(before, after)
+            database.close()
+
 
 if __name__ == "__main__":
     unittest.main()
