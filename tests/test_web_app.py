@@ -96,7 +96,7 @@ class TestWebApp(unittest.TestCase):
                 self.assertIn("alpha.gpx", page.text)
                 self.assertIn("beta.gpx", page.text)
                 self.assertIn("data-file-select", page.text)
-                self.assertIn("Select source root", page.text)
+                self.assertIn("Select root", page.text)
                 self.assertIn("/static/library.js", page.text)
 
                 filtered = client.get("/library/files", params={"q": "alpha"})

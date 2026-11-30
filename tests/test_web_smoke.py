@@ -109,21 +109,15 @@ class TestWebSmoke(unittest.TestCase):
                 self.assertIn("Library", page.title())
                 self.assertTrue(page.query_selector("table.data"))
 
-                # The library page offers the export form in a right-hand tool
-                # sidebar, separate from the main content.
-                lib_layout = page.evaluate(
-                    """() => {
-                      const main = document.querySelector('.library-main').getBoundingClientRect();
-                      const tool = document.querySelector('.library-layout .tool-sidebar').getBoundingClientRect();
-                      return {
-                        mainRight: main.right,
-                        toolLeft: tool.left,
-                        hasForm: !!document.getElementById('export-form'),
-                      };
-                    }"""
+                # Export is a header button (right of Settings) that opens a
+                # dialog; the library itself spans the full width with no side
+                # export rail.
+                self.assertTrue(page.query_selector("[data-open-export]"))
+                self.assertFalse(page.query_selector(".tool-sidebar"))
+                lib_width = page.evaluate(
+                    "() => document.querySelector('table.data').getBoundingClientRect().width"
                 )
-                self.assertTrue(lib_layout["hasForm"])
-                self.assertLess(lib_layout["mainRight"], lib_layout["toolLeft"])
+                self.assertGreater(lib_width, 700)
 
                 one_file = (
                     page.locator("tr").filter(has_text="one.gpx").locator("[data-file-select]")
@@ -243,7 +237,10 @@ class TestWebSmoke(unittest.TestCase):
                       .some(option => option.textContent === 'Smoke region')"""
                 )
 
-                # Export the current selection and receive a download link.
+                # Export the current selection via the header dialog and receive
+                # a download link.
+                page.locator("[data-open-export]").click()
+                page.wait_for_selector("#export-dialog[open]", timeout=5000)
                 page.locator("[data-export-submit]").click()
                 page.wait_for_selector("[data-export-results] a", timeout=15000)
             finally:

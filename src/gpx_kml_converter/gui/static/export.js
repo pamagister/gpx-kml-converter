@@ -13,6 +13,9 @@
   var hint = document.querySelector("[data-export-hint]");
   var results = document.querySelector("[data-export-results]");
   var button = document.querySelector("[data-export-submit]");
+  var dialog = document.getElementById("export-dialog");
+  var openButton = document.querySelector("[data-open-export]");
+  var closeButton = document.querySelector("[data-close-export]");
 
   function requestJson(url, options) {
     return fetch(url, options).then(function (response) {
@@ -109,6 +112,21 @@
   }
 
   form.addEventListener("submit", submitExport);
+
+  if (openButton && dialog) {
+    openButton.addEventListener("click", function () {
+      if (typeof dialog.showModal === "function") {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute("open", "");
+      }
+    });
+  }
+  if (closeButton && dialog) {
+    closeButton.addEventListener("click", function () {
+      dialog.close();
+    });
+  }
 
   window.addEventListener(selection.changeEvent, function (event) {
     updateButton(event.detail);

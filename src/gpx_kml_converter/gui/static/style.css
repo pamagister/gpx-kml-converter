@@ -106,6 +106,46 @@ a:focus {
   background: transparent;
 }
 
+/* Export button in the header: visually set apart from the green navigation. */
+.button.export-button {
+  background: #b07a1f;
+  border-color: #b07a1f;
+  color: #fff8ec;
+  font-weight: 600;
+}
+
+.button.export-button:hover {
+  background: #96671a;
+  border-color: #96671a;
+}
+
+/* Export dialog */
+.export-dialog {
+  width: min(30rem, 92vw);
+  padding: 1.25rem 1.4rem 1.4rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.export-dialog::backdrop {
+  background: rgba(38, 48, 31, 0.35);
+}
+
+.export-dialog .dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.export-dialog .dialog-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
 .nav-active {
   border-color: var(--accent);
   color: var(--accent);
@@ -222,10 +262,25 @@ h2 {
   font-weight: 600;
 }
 
-.file-location {
-  margin-top: 0.15rem;
-  overflow-wrap: anywhere;
+.file-cell {
+  max-width: 26rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-cell .file-name {
+  font-weight: 600;
+}
+
+.file-cell .file-location {
+  display: inline;
+  margin: 0 0.35rem;
   font-size: 0.75rem;
+}
+
+.file-cell .button.small {
+  margin-top: 0;
+  vertical-align: middle;
 }
 
 .button.small {
@@ -278,7 +333,7 @@ table.data {
 
 table.data th,
 table.data td {
-  padding: 0.5rem 0.7rem;
+  padding: 0.32rem 0.6rem;
   text-align: left;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
@@ -345,7 +400,7 @@ table.data td.wrap {
 /* Map layout */
 .map-layout {
   display: grid;
-  grid-template-columns: 320px 1fr 300px;
+  grid-template-columns: 320px 1fr;
   gap: var(--gap);
   align-items: start;
 }
@@ -460,42 +515,17 @@ table.data td.wrap {
   pointer-events: none;
 }
 
+/* Left details rail on wide screens; independently scrollable. */
 .map-sidebar {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
-  /* Left column on wide screens; independently scrollable. */
   grid-column: 1;
   grid-row: 1;
   position: sticky;
   top: 1rem;
   max-height: calc(100vh - 2rem);
   overflow: auto;
-}
-
-/* Right-hand tool sidebar (export) on wide screens; independently scrollable. */
-.tool-sidebar {
-  grid-column: 3;
-  grid-row: 1;
-  position: sticky;
-  top: 1rem;
-  max-height: calc(100vh - 2rem);
-  overflow: auto;
-}
-
-/* Library page: main content plus a right-hand export tool sidebar. */
-.library-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: var(--gap);
-  align-items: start;
-}
-
-.library-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap);
-  min-width: 0;
 }
 
 /* Compact, single-line info list in the sidebar (no large tiles). */
@@ -651,29 +681,12 @@ table.data td.wrap {
 }
 
 @media (max-width: 1100px) {
-  /* Drop the right tool sidebar below the main content on narrower screens. */
   .map-layout {
     grid-template-columns: 280px minmax(0, 1fr);
   }
 
   .map-main {
     grid-column: 2;
-  }
-
-  .tool-sidebar {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    position: static;
-    max-height: none;
-  }
-
-  .library-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .library-layout .tool-sidebar {
-    position: static;
-    max-height: none;
   }
 }
 
@@ -695,12 +708,6 @@ table.data td.wrap {
     order: 2;
     position: static;
     max-height: none;
-  }
-
-  .map-layout .tool-sidebar {
-    grid-column: 1;
-    grid-row: auto;
-    order: 3;
   }
 
   .map-region-toolbar {
