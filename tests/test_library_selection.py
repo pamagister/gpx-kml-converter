@@ -155,16 +155,48 @@ class TestSelectionServices(unittest.TestCase):
                 ArtifactRef("waypoint", self.waypoint_id),
             ],
         )
+        summary = summarize_selection(items)
+        self.assertEqual(summary["track"], 1)
+        self.assertEqual(summary["route"], 1)
+        self.assertEqual(summary["waypoint"], 1)
+        self.assertEqual(summary["total"], 3)
+        self.assertEqual(summary["distance_m"], 1700.0)
+        # Without geometry the elevation block reports unavailable data.
         self.assertEqual(
-            summarize_selection(items),
+            summary["elevation"],
             {
-                "track": 1,
-                "route": 1,
-                "waypoint": 1,
-                "total": 3,
-                "distance_m": 1700.0,
+                "available": False,
+                "gain_m": None,
+                "loss_m": None,
+                "min_m": None,
+                "max_m": None,
+                "points_with_elevation": 0,
             },
         )
+
+    def test_selection_summary_reports_available_elevation(self):
+        items = resolve_artifacts(
+            self.connection,
+            [ArtifactRef("track", self.track_id), ArtifactRef("route", self.route_id)],
+            include_geometry=True,
+        )
+        summary = summarize_selection(items)
+        elevation = summary["elevation"]
+        self.assertTrue(elevation["available"])
+        # Track climbs 100 -> 150; the 2D route contributes no elevation.
+        self.assertEqual(elevation["gain_m"], 50.0)
+        self.assertEqual(elevation["loss_m"], 0.0)
+        self.assertEqual(elevation["min_m"], 100.0)
+        self.assertEqual(elevation["max_m"], 150.0)
+        self.assertEqual(elevation["points_with_elevation"], 2)
+
+    def test_selection_summary_marks_missing_elevation_unavailable(self):
+        items = resolve_artifacts(
+            self.connection, [ArtifactRef("route", self.route_id)], include_geometry=True
+        )
+        elevation = summarize_selection(items)["elevation"]
+        self.assertFalse(elevation["available"])
+        self.assertIsNone(elevation["gain_m"])
 
     def test_unknown_artifact_ids_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "no longer available"):

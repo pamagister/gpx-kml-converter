@@ -54,7 +54,14 @@
     waypoint: document.querySelector('[data-count="waypoint"]'),
     total: document.querySelector('[data-count="total"]'),
     distance: document.querySelector('[data-count="distance"]'),
+    elevationGain: document.querySelector('[data-count="elevation-gain"]'),
+    elevationLoss: document.querySelector('[data-count="elevation-loss"]'),
+    elevationRange: document.querySelector('[data-count="elevation-range"]'),
   };
+  var profileContainer = document.getElementById("elevation-profile");
+  var profileHint = document.querySelector("[data-profile-hint]");
+  var profileRequestToken = 0;
+  var lastElevationKey = null;
 
   var mode = null;
   var rectangleStart = null;
@@ -83,6 +90,188 @@
 
   function formatDistance(distanceM) {
     return (distanceM / 1000).toFixed(2) + " km";
+  }
+
+  function formatElevation(value) {
+    if (value === null || value === undefined) {
+      return "—";
+    }
+    return Math.round(value) + " m";
+  }
+
+  function renderElevationStats(elevation) {
+    if (!counts.elevationGain) {
+      return;
+    }
+    if (!elevation || !elevation.available) {
+      counts.elevationGain.textContent = "—";
+      counts.elevationLoss.textContent = "—";
+      counts.elevationRange.textContent = "No elevation data";
+      return;
+    }
+    counts.elevationGain.textContent = formatElevation(elevation.gain_m);
+    counts.elevationLoss.textContent = formatElevation(elevation.loss_m);
+    var range =
+      elevation.min_m === null || elevation.max_m === null
+        ? "—"
+        : formatElevation(elevation.min_m) + " – " + formatElevation(elevation.max_m);
+    counts.elevationRange.textContent = range;
+  }
+
+  function refreshElevation(items) {
+    if (!counts.elevationGain) {
+      return;
+    }
+    var key = (items || [])
+      .map(itemKey)
+      .sort()
+      .join(",");
+    if (key === lastElevationKey) {
+      return;
+    }
+    lastElevationKey = key;
+    if (!items.length) {
+      renderElevationStats(null);
+      return;
+    }
+    requestJson("/api/selection/resolve", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: items, include_geometry: true }),
+    })
+      .then(function (data) {
+        renderElevationStats(data.summary && data.summary.elevation);
+      })
+      .catch(function () {
+        // Elevation is a best-effort enhancement; keep the counts usable.
+        renderElevationStats(null);
+      });
+  }
+
+  function clearProfile() {
+    profileRequestToken += 1;
+    if (profileContainer) {
+      profileContainer.replaceChildren();
+    }
+    if (profileHint) {
+      profileHint.textContent = "Focus a track or route to view its elevation profile.";
+    }
+  }
+
+  function renderProfile(payload) {
+    if (!profileContainer) {
+      return;
+    }
+    profileContainer.replaceChildren();
+    var segments = payload.segments || [];
+    var hasElevation = payload.elevation && payload.elevation.available;
+    if (!hasElevation || !segments.length) {
+      var empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "No elevation data for this artifact.";
+      profileContainer.appendChild(empty);
+      return;
+    }
+    var svg = buildProfileSvg(segments);
+    if (svg) {
+      profileContainer.appendChild(svg);
+    } else {
+      var empty = document.createElement("p");
+      empty.className = "muted";
+      empty.textContent = "Elevation data is insufficient to draw a profile.";
+      profileContainer.appendChild(empty);
+    }
+  }
+
+  function buildProfileSvg(segments) {
+    var width = 320;
+    var height = 120;
+    var padding = 12;
+    var points = [];
+    segments.forEach(function (segment) {
+      (segment.samples || []).forEach(function (sample) {
+        if (sample.elevation !== null && sample.elevation !== undefined) {
+          points.push(sample);
+        }
+      });
+    });
+    if (points.length < 2) {
+      return null;
+    }
+    var maxDistance = 0;
+    var minElevation = Infinity;
+    var maxElevation = -Infinity;
+    points.forEach(function (sample) {
+      maxDistance = Math.max(maxDistance, sample.distance);
+      minElevation = Math.min(minElevation, sample.elevation);
+      maxElevation = Math.max(maxElevation, sample.elevation);
+    });
+    if (maxDistance <= 0 || maxElevation === minElevation) {
+      return null;
+    }
+    var plotWidth = width - padding * 2;
+    var plotHeight = height - padding * 2;
+    var pathParts = [];
+    var started = false;
+    segments.forEach(function (segment) {
+      (segment.samples || []).forEach(function (sample) {
+        if (sample.elevation === null || sample.elevation === undefined) {
+          started = false;
+          return;
+        }
+        var x = padding + (sample.distance / maxDistance) * plotWidth;
+        var y =
+          padding +
+          plotHeight -
+          ((sample.elevation - minElevation) / (maxElevation - minElevation)) * plotHeight;
+        pathParts.push((started ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1));
+        started = true;
+      });
+      // Break the line between segments so gaps are not connected.
+      started = false;
+    });
+    if (pathParts.length < 2) {
+      return null;
+    }
+    var namespace = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(namespace, "svg");
+    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "Elevation profile");
+    svg.setAttribute("class", "profile-svg");
+    var path = document.createElementNS(namespace, "path");
+    path.setAttribute("d", pathParts.join(" "));
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", "#254c9b");
+    path.setAttribute("stroke-width", "2");
+    svg.appendChild(path);
+    return svg;
+  }
+
+  function loadProfile(focus) {
+    if (!profileContainer) {
+      return;
+    }
+    if (!focus || (focus.kind !== "track" && focus.kind !== "route")) {
+      clearProfile();
+      return;
+    }
+    var token = (profileRequestToken += 1);
+    requestJson("/api/selection/profile", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: [focus] }),
+    })
+      .then(function (data) {
+        if (token === profileRequestToken) {
+          renderProfile(data);
+        }
+      })
+      .catch(function () {
+        if (token === profileRequestToken) {
+          clearProfile();
+        }
+      });
   }
 
   function collectPositions(value, positions) {
@@ -205,6 +394,7 @@
   function renderSelection(state) {
     state = state || selection.get();
     updateCounts(state.items);
+    refreshElevation(state.items);
     if (exportButton) {
       exportButton.disabled = state.items.length === 0;
     }
@@ -212,6 +402,7 @@
       if (state.focus) {
         showDetails(featureByKey[itemKey(state.focus)]);
       }
+      loadProfile(state.focus);
       return;
     }
 
@@ -225,6 +416,7 @@
       features: focused ? [focused] : [],
     });
     showDetails(focused);
+    loadProfile(state.focus);
   }
 
   function showDetails(feature) {

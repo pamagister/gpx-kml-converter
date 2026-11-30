@@ -462,6 +462,16 @@ table.data td.wrap {
   font-size: 1.3rem;
 }
 
+.elevation-profile {
+  margin-top: 0.75rem;
+}
+
+.elevation-profile .profile-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
 .map-toolbar {
   display: flex;
   flex-wrap: wrap;

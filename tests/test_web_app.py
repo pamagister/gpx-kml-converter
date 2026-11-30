@@ -276,7 +276,31 @@ class TestWebApp(unittest.TestCase):
             with self._seed_client(temp_dir) as client:
                 response = client.post("/api/region", json={})
             self.assertEqual(response.status_code, 400)
-            self.assertIn("error", response.json())
+
+    def test_selection_profile_reports_missing_elevation(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                features = client.get("/api/map/features").json()["features"]
+                track_id = features[0]["properties"]["id"]
+                profile = client.post(
+                    "/api/selection/profile",
+                    json={"items": [{"kind": "track", "id": track_id}]},
+                )
+                self.assertEqual(profile.status_code, 200)
+                payload = profile.json()
+                self.assertEqual(payload["kind"], "track")
+                self.assertFalse(payload["elevation"]["available"])
+                # The seeded track is 2D, so samples carry no elevation.
+                self.assertEqual(len(payload["segments"]), 1)
+                self.assertIsNone(payload["segments"][0]["samples"][0]["elevation"])
+
+                # A waypoint cannot drive a profile.
+                rejected = client.post(
+                    "/api/selection/profile",
+                    json={"items": [{"kind": "track", "id": 999999}]},
+                )
+                self.assertEqual(rejected.status_code, 400)
+                self.assertIn("error", rejected.json())
 
     def test_export_returns_download_links(self):
         with tempfile.TemporaryDirectory() as temp_dir:

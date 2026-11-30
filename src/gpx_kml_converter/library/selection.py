@@ -12,6 +12,11 @@ from gpx_kml_converter.library.catalog import (
     matching_file_ids,
     matching_file_ids_in_folder,
 )
+from gpx_kml_converter.library.elevation_stats import (
+    ElevationStats,
+    merge_stats,
+    stats_from_geometry_json,
+)
 
 ArtifactKind = Literal["track", "route", "waypoint"]
 ARTIFACT_TABLES = {
@@ -124,19 +129,33 @@ def artifacts_for_filter(connection: sqlite3.Connection, filter_: FileFilter) ->
     return artifacts_for_files(connection, matching_file_ids(connection, filter_))
 
 
-def summarize_selection(items: Iterable[dict]) -> dict[str, int | float]:
-    """Return counts and the combined distance for selected line artifacts."""
-    summary: dict[str, int | float] = {
+def summarize_selection(items: Iterable[dict]) -> dict[str, int | float | bool | None]:
+    """Return counts, combined distance and available elevation for a selection.
+
+    Elevation is only included when the resolved items carry a ``geometry`` key
+    (i.e. they were resolved with ``include_geometry=True``). When geometry is
+    absent the elevation block reports ``available`` as ``False`` so callers can
+    distinguish missing data from a genuine zero.
+    """
+    summary: dict[str, int | float | bool | None] = {
         "track": 0,
         "route": 0,
         "waypoint": 0,
         "total": 0,
         "distance_m": 0.0,
     }
+    elevation_parts: list[ElevationStats] = []
+    has_geometry = False
     for item in items:
         kind = item["kind"]
         summary[kind] += 1
         summary["total"] += 1
         if kind in ("track", "route"):
             summary["distance_m"] += float(item["distance_m"] or 0.0)
+            if "geometry" in item:
+                has_geometry = True
+                elevation_parts.append(stats_from_geometry_json(item.get("geometry")))
+    summary["elevation"] = (
+        merge_stats(elevation_parts).as_dict() if has_geometry else ElevationStats().as_dict()
+    )
     return summary

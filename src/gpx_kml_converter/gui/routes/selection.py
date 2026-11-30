@@ -9,6 +9,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from gpx_kml_converter.library.catalog import FileFilter
+from gpx_kml_converter.library.elevation_stats import (
+    profile_from_geometry_json,
+    stats_from_geometry_json,
+)
 from gpx_kml_converter.library.regions import (
     create_saved_region,
     delete_saved_region,
@@ -80,6 +84,44 @@ def _selection_response(items: list[dict]) -> dict:
     return {"items": items, "summary": summarize_selection(items)}
 
 
+@router.post("/api/selection/profile")
+def selection_profile(request: Request, body: SelectionRequest) -> JSONResponse:
+    """Return an elevation profile for a single focused track or route.
+
+    The request must resolve to exactly one line artifact. The response contains
+    per-segment samples (``distance`` in meters, ``elevation`` in meters or
+    ``null``) plus the artifact's aggregate elevation statistics. Missing
+    elevation is reported explicitly so the view can render an empty state.
+    """
+    connection = request.app.state.database.connect()
+    try:
+        items = resolve_artifacts(
+            connection,
+            [ArtifactRef(kind=item.kind, id=item.id) for item in body.items],
+            include_geometry=True,
+        )
+    except ValueError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+    line_items = [item for item in items if item["kind"] in ("track", "route")]
+    if len(items) != 1 or not line_items:
+        return JSONResponse(
+            {"error": "Focus a single track or route to view its elevation profile."},
+            status_code=400,
+        )
+    item = items[0]
+    return JSONResponse(
+        {
+            "kind": item["kind"],
+            "id": item["id"],
+            "name": item.get("name"),
+            "distance_m": item.get("distance_m"),
+            "point_count": item.get("point_count"),
+            "segments": profile_from_geometry_json(item.get("geometry")),
+            "elevation": stats_from_geometry_json(item.get("geometry")).as_dict(),
+        }
+    )
+
+
 @router.post("/api/selection/resolve")
 def resolve_selection(request: Request, body: SelectionRequest) -> JSONResponse:
     """Resolve selected artifact identities against the live library."""
@@ -101,7 +143,7 @@ def select_files(request: Request, body: FileSelectionRequest) -> JSONResponse:
     connection = request.app.state.database.connect()
     try:
         refs = artifacts_for_files(connection, body.file_ids)
-        items = resolve_artifacts(connection, refs)
+        items = resolve_artifacts(connection, refs, include_geometry=True)
     except ValueError as error:
         return JSONResponse({"error": str(error)}, status_code=400)
     file_items = {str(file_id): [] for file_id in dict.fromkeys(body.file_ids)}
@@ -122,7 +164,7 @@ def select_folder(request: Request, body: FolderSelectionRequest) -> JSONRespons
     connection = request.app.state.database.connect()
     try:
         refs = artifacts_for_folder(connection, body.source_root_id, body.relative_path)
-        items = resolve_artifacts(connection, refs)
+        items = resolve_artifacts(connection, refs, include_geometry=True)
     except ValueError as error:
         return JSONResponse({"error": str(error)}, status_code=400)
     return JSONResponse(
@@ -142,7 +184,7 @@ def select_filter(request: Request, body: FilterSelectionRequest) -> JSONRespons
             connection,
             FileFilter(query=body.query, parse_status=body.parse_status, ext=body.ext),
         )
-        items = resolve_artifacts(connection, refs)
+        items = resolve_artifacts(connection, refs, include_geometry=True)
     except ValueError as error:
         return JSONResponse({"error": str(error)}, status_code=400)
     return JSONResponse(
