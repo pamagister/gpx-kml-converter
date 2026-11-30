@@ -22,6 +22,12 @@
   {% if enrich_error %}
   <p class="error">Elevation data source is unavailable; missing elevation was not fetched.</p>
   {% endif %}
+  {% if removed %}
+  <p class="notice">Removed source root and its indexed data ({{ removed }} file(s)).</p>
+  {% endif %}
+  {% if pruned %}
+  <p class="notice">Pruned uncurated data: {{ pruned }} file(s) removed from the library.</p>
+  {% endif %}
 
   <form method="post" action="/settings" class="settings-form">
     <fieldset>
@@ -46,10 +52,21 @@
               </select>
             </td>
             <td>
-              <label class="checkbox">
-                <input type="checkbox" name="root_remove" value="{{ loop.index0 }}">
+              <button class="button danger small" type="submit"
+                      formaction="/settings/root/remove" formmethod="post"
+                      name="remove_root_path" value="{{ root.path }}"
+                      data-confirm="Remove &quot;{{ root.path }}&quot; and all of its indexed data?">
+                <svg class="icon" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"
+                     fill="none" stroke="currentColor" stroke-width="2"
+                     stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 6h18"></path>
+                  <path d="M8 6V4h8v2"></path>
+                  <path d="M19 6l-1 14H6L5 6"></path>
+                  <line x1="10" y1="11" x2="10" y2="17"></line>
+                  <line x1="14" y1="11" x2="14" y2="17"></line>
+                </svg>
                 Remove
-              </label>
+              </button>
             </td>
           </tr>
           {% endfor %}
@@ -107,6 +124,26 @@
     <span class="muted">
       Re-parses every file even when unchanged, so source elevation added after the
       first index is picked up.
+    </span>
+  </form>
+
+  <form method="post" action="/settings/prune" class="settings-actions">
+    <button class="button danger" type="submit"
+            data-confirm="Remove indexed data for paths that are no longer curated?">
+      <svg class="icon" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"
+           fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6h18"></path>
+        <path d="M8 6V4h8v2"></path>
+        <path d="M19 6l-1 14H6L5 6"></path>
+        <line x1="10" y1="11" x2="10" y2="17"></line>
+        <line x1="14" y1="11" x2="14" y2="17"></line>
+      </svg>
+      Remove uncurated data
+    </button>
+    <span class="muted">
+      Deletes indexed files that belong to source roots no longer in the curated
+      list. Source files are never touched; re-index to restore.
     </span>
   </form>
 

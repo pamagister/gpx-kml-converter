@@ -15,7 +15,11 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from gpx_kml_converter.config.settings import MAP_STYLES, SourceRoot, save_settings
 from gpx_kml_converter.gui.templating import TEMPLATES
-from gpx_kml_converter.library.curated import index_source_roots
+from gpx_kml_converter.library.curated import (
+    index_source_roots,
+    remove_source_root,
+    remove_uncurated_roots,
+)
 from gpx_kml_converter.library.elevation import apply_elevation
 
 router = APIRouter()
@@ -25,11 +29,8 @@ def _roots_from_form(form) -> list[SourceRoot]:
     """Parse the source-root rows from a submitted form."""
     paths = form.getlist("root_path")
     archives = form.getlist("root_archives")
-    removed = set(form.getlist("root_remove"))
     roots: list[SourceRoot] = []
-    for index, (raw_path, archive_value) in enumerate(zip(paths, archives)):
-        if str(index) in removed:
-            continue
+    for raw_path, archive_value in zip(paths, archives):
         path = raw_path.strip()
         if not path:
             continue
@@ -50,6 +51,8 @@ def settings_page(
     reindexed: int = 0,
     enriched: int = 0,
     enrich_error: int = 0,
+    removed: int = 0,
+    pruned: int = 0,
 ) -> HTMLResponse:
     """Render the compact settings form with the current preferences."""
     current = request.app.state.settings
@@ -63,6 +66,8 @@ def settings_page(
         "reindexed": reindexed,
         "enriched": enriched,
         "enrich_error": enrich_error,
+        "removed": removed,
+        "pruned": pruned,
     }
     return TEMPLATES.TemplateResponse(request, "settings.html", context)
 
@@ -107,6 +112,39 @@ def reindex_configured(request: Request) -> RedirectResponse:
     database = request.app.state.database
     result = index_source_roots(database, settings.source_roots, incremental=False)
     return RedirectResponse(f"/settings?reindexed={result.files_indexed}", status_code=303)
+
+
+@router.post("/settings/prune")
+def prune_uncurated(request: Request) -> RedirectResponse:
+    """Delete indexed data for roots that are no longer curated.
+
+    Source files are never modified; re-indexing a root restores its data. The
+    number of removed files is reported back to the settings page.
+    """
+    settings = request.app.state.settings
+    database = request.app.state.database
+    removed = remove_uncurated_roots(database, settings.source_roots)
+    return RedirectResponse(f"/settings?pruned={removed}", status_code=303)
+
+
+@router.post("/settings/root/remove")
+async def remove_root(request: Request) -> RedirectResponse:
+    """Remove one curated root and delete its indexed data.
+
+    The root is identified by the submitted ``remove_root_path`` value. Both the
+    preference entry and the cascaded database rows are removed; source files are
+    only ever read.
+    """
+    form = await request.form()
+    raw_path = str(form.get("remove_root_path", "")).strip()
+    if raw_path:
+        current = request.app.state.settings
+        remaining = [root for root in current.source_roots if root.path != raw_path]
+        request.app.state.settings = save_settings(source_roots=remaining)
+        database = request.app.state.database
+        removed = remove_source_root(database, raw_path)
+        return RedirectResponse(f"/settings?removed={removed}", status_code=303)
+    return RedirectResponse("/settings", status_code=303)
 
 
 @router.post("/settings/enrich")

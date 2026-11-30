@@ -50,12 +50,37 @@ def _build_filter(q: str, parse_status: str, ext: str, page: int, page_size: int
     ).normalized()
 
 
+def _format_length(meters: float) -> str:
+    """Format a track length in meters as a compact, human-readable label."""
+    if meters <= 0:
+        return "—"
+    if meters >= 1000:
+        return f"{meters / 1000:.1f} km"
+    return f"{meters:.0f} m"
+
+
+def _format_size(num_bytes: int) -> str:
+    """Format a file size in bytes as a compact, human-readable label."""
+    size = float(num_bytes or 0)
+    if size <= 0:
+        return "—"
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            if unit == "B":
+                return f"{size:.0f} {unit}"
+            return f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} GB"
+
+
 def _page_context(connection, filter_: FileFilter, page: int, page_size: int) -> dict:
     """Assemble the template context for the file table partial."""
     rows, total = query_files(connection, filter_)
     for row in rows:
         parent = PurePosixPath(row["relative_path"]).parent
         row["folder_path"] = "" if parent == PurePosixPath(".") else parent.as_posix()
+        row["length_label"] = _format_length(row.get("total_distance_m", 0.0))
+        row["size_label"] = _format_size(row.get("size", 0))
     page_count = max(1, (total + page_size - 1) // page_size)
     return {
         "files": rows,

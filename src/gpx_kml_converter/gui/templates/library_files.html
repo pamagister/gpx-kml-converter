@@ -10,7 +10,8 @@
         <th>Tracks</th>
         <th>Routes</th>
         <th>POIs</th>
-        <th>Bounds</th>
+        <th>Length</th>
+        <th>Size</th>
         <th>Flags</th>
       </tr>
     </thead>
@@ -50,14 +51,8 @@
         <td>{{ file.track_count }}</td>
         <td>{{ file.route_count }}</td>
         <td>{{ file.waypoint_count }}</td>
-        <td class="muted">
-          {% if file.bbox_min_lat is not none %}
-          {{ "%.4f"|format(file.bbox_min_lat) }}, {{ "%.4f"|format(file.bbox_min_lon) }}
-          &rarr; {{ "%.4f"|format(file.bbox_max_lat) }}, {{ "%.4f"|format(file.bbox_max_lon) }}
-          {% else %}
-          &mdash;
-          {% endif %}
-        </td>
+        <td class="muted">{{ file.length_label }}</td>
+        <td class="muted">{{ file.size_label }}</td>
         <td>
           {% if file.is_exact_duplicate %}
           <span class="badge warn" title="Exact duplicate content">duplicate</span>
@@ -66,7 +61,7 @@
       </tr>
       {% else %}
       <tr>
-        <td colspan="9" class="muted">No files match the current filter.</td>
+        <td colspan="10" class="muted">No files match the current filter.</td>
       </tr>
       {% endfor %}
     </tbody>
@@ -74,6 +69,10 @@
 </div>
 
 <div class="pager">
+  <label class="checkbox pager-select-all">
+    <input type="checkbox" data-select-page aria-label="Select all files on this page">
+    Select all on page
+  </label>
   <span>{{ total }} file{{ "" if total == 1 else "s" }} &middot; page {{ page }} of {{ page_count }}</span>
   {% if has_prev %}
   <a class="button ghost" href="{{ base_query }}&page={{ prev_page }}"

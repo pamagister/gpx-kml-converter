@@ -119,6 +119,23 @@ a:focus {
   border-color: #96671a;
 }
 
+/* Destructive buttons (remove root, prune uncurated data). */
+.button.danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #fff5f3;
+  font-weight: 600;
+}
+
+.button.danger:hover {
+  background: #9e382e;
+  border-color: #9e382e;
+}
+
+.button .icon {
+  vertical-align: -0.15em;
+}
+
 /* Export dialog */
 .export-dialog {
   width: min(30rem, 92vw);
@@ -395,6 +412,10 @@ table.data td.wrap {
   margin-top: 0.9rem;
   color: var(--muted);
   font-size: 0.85rem;
+}
+
+.pager-select-all {
+  margin-right: 0.5rem;
 }
 
 /* Map layout */

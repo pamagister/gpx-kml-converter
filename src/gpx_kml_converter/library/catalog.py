@@ -148,8 +148,12 @@ def query_files(
     clause, params = _where_clause(filter_)
     total = count_files(connection, filter_)
     columns = ", ".join(f"files.{column}" for column in FILE_COLUMNS)
+    distance = (
+        "COALESCE((SELECT SUM(distance_m) FROM tracks "
+        "WHERE tracks.file_id = files.id), 0) AS total_distance_m"
+    )
     rows = connection.execute(
-        f"SELECT {columns}, source_roots.path AS source_root_path "
+        f"SELECT {columns}, {distance}, source_roots.path AS source_root_path "
         "FROM files JOIN source_roots ON source_roots.id = files.source_root_id "
         f"{clause} ORDER BY files.source_root_id, files.relative_path LIMIT ? OFFSET ?",
         [*params, filter_.limit, filter_.offset],
@@ -159,6 +163,7 @@ def query_files(
     for row in rows:
         record = {key: row[key] for key in FILE_COLUMNS}
         record["source_root_path"] = row["source_root_path"]
+        record["total_distance_m"] = float(row["total_distance_m"] or 0.0)
         record["is_exact_duplicate"] = record["id"] in duplicates
         result.append(record)
     return result, total

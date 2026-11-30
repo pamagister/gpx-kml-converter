@@ -73,6 +73,15 @@ class TestCatalog(unittest.TestCase):
             self.assertEqual([row["filename"] for row in rows], ["beta.gpx"])
             database.close()
 
+    def test_query_reports_total_track_distance(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = self._seed(temp_dir)
+            rows, _ = query_files(database.connect(), FileFilter())
+            # Each file has one two-point track; distance must be positive and summed.
+            for row in rows:
+                self.assertGreater(row["total_distance_m"], 0.0)
+            database.close()
+
     def test_distinct_helpers(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             database = self._seed(temp_dir)

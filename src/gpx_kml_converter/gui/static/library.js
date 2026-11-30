@@ -5,6 +5,7 @@
   var selection = window.GpxSelection;
   var status = document.querySelector("[data-library-selection-status]");
   var summary = document.querySelector("[data-library-selection-summary]");
+  var pageSelectAll = document.querySelector("[data-select-page]");
   var fileItems = {};
 
   if (!selection || !document.getElementById("file-results")) {
@@ -55,6 +56,19 @@
       checkbox.checked = items.length > 0 && selectedCount === items.length;
       checkbox.indeterminate = selectedCount > 0 && selectedCount < items.length;
     });
+
+    if (pageSelectAll) {
+      var enabled = Array.from(
+        document.querySelectorAll("[data-file-select]")
+      ).filter(function (checkbox) {
+        return !checkbox.disabled;
+      });
+      var checked = enabled.filter(function (checkbox) {
+        return checkbox.checked;
+      }).length;
+      pageSelectAll.checked = enabled.length > 0 && checked === enabled.length;
+      pageSelectAll.indeterminate = checked > 0 && checked < enabled.length;
+    }
   }
 
   function refreshVisibleFiles() {
@@ -202,7 +216,54 @@
       });
   }
 
+  function selectPage(want) {
+    var checkboxes = Array.from(document.querySelectorAll("[data-file-select]"));
+    var fileIds = checkboxes.map(function (checkbox) {
+      return Number(checkbox.value);
+    });
+    if (!fileIds.length) {
+      return;
+    }
+    requestJson("/api/selection/files", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ file_ids: fileIds }),
+    })
+      .then(function (data) {
+        var byId = data.file_items || {};
+        var items = [];
+        var removable = [];
+        checkboxes.forEach(function (checkbox) {
+          if (checkbox.disabled) {
+            return;
+          }
+          var boxItems = byId[String(checkbox.value)] || [];
+          checkbox.checked = want && boxItems.length > 0;
+          if (want) {
+            items = items.concat(boxItems);
+          } else {
+            removable = removable.concat(boxItems);
+          }
+        });
+        if (want) {
+          addItems(items, "Added all artifacts on this page.");
+        } else {
+          selection.removeMany(removable);
+          setStatus("Removed all artifacts on this page.");
+        }
+        renderSelection(selection.get());
+      })
+      .catch(function (error) {
+        renderSelection(selection.get());
+        setStatus("Could not update the page selection: " + error.message);
+      });
+  }
+
   document.addEventListener("change", function (event) {
+    if (event.target.matches("[data-select-page]")) {
+      selectPage(event.target.checked);
+      return;
+    }
     if (event.target.matches("[data-file-select]")) {
       selectFile(event.target);
     }

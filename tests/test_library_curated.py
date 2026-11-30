@@ -9,7 +9,11 @@ from gpxpy.gpx import GPX, GPXTrack, GPXTrackPoint, GPXTrackSegment
 
 from gpx_kml_converter.config.settings import SourceRoot
 from gpx_kml_converter.db.schema import WorkspaceDatabase
-from gpx_kml_converter.library.curated import index_source_roots
+from gpx_kml_converter.library.curated import (
+    index_source_roots,
+    remove_source_root,
+    remove_uncurated_roots,
+)
 
 
 def _write_track(path: Path) -> None:
@@ -93,6 +97,74 @@ class TestCuratedIndexer(unittest.TestCase):
                     database.close()
             self.assertEqual(result.files_seen, 0)
             self.assertEqual(result.source_roots, 0)
+
+
+class TestCuratedRemoval(unittest.TestCase):
+    def _seed_two_roots(self, base: Path):
+        keep = base / "keep"
+        drop = base / "drop"
+        keep.mkdir()
+        drop.mkdir()
+        _write_track(keep / "keep.gpx")
+        _write_track(drop / "drop.gpx")
+        database = WorkspaceDatabase(base / "library.sqlite3")
+        index_source_roots(
+            database,
+            [
+                SourceRoot(path=str(keep)),
+                SourceRoot(path=str(drop)),
+            ],
+        )
+        return database, keep, drop
+
+    def _file_count(self, database) -> int:
+        return database.connect().execute("SELECT COUNT(*) AS c FROM files").fetchone()["c"]
+
+    def test_remove_source_root_deletes_only_that_root(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir)
+            database, keep, drop = self._seed_two_roots(base)
+            try:
+                removed = remove_source_root(database, str(drop))
+                self.assertEqual(removed, 1)
+                self.assertEqual(self._file_count(database), 1)
+                remaining = database.connect().execute("SELECT path FROM source_roots").fetchall()
+                self.assertEqual(len(remaining), 1)
+                self.assertIn(str(keep.absolute()), remaining[0]["path"])
+            finally:
+                database.close()
+            # Source files are never touched.
+            self.assertTrue((drop / "drop.gpx").is_file())
+
+    def test_remove_uncurated_roots_keeps_curated(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir)
+            database, keep, drop = self._seed_two_roots(base)
+            try:
+                removed = remove_uncurated_roots(database, [SourceRoot(path=str(keep))])
+                self.assertEqual(removed, 1)
+                self.assertEqual(self._file_count(database), 1)
+                roots = database.connect().execute("SELECT path FROM source_roots").fetchall()
+                self.assertEqual(len(roots), 1)
+                self.assertIn(str(keep.absolute()), roots[0]["path"])
+            finally:
+                database.close()
+            self.assertTrue((drop / "drop.gpx").is_file())
+            self.assertTrue((keep / "keep.gpx").is_file())
+
+    def test_remove_uncurated_roots_is_noop_when_all_curated(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            base = Path(temp_dir)
+            database, keep, drop = self._seed_two_roots(base)
+            try:
+                removed = remove_uncurated_roots(
+                    database,
+                    [SourceRoot(path=str(keep)), SourceRoot(path=str(drop))],
+                )
+                self.assertEqual(removed, 0)
+                self.assertEqual(self._file_count(database), 2)
+            finally:
+                database.close()
 
 
 if __name__ == "__main__":

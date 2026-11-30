@@ -63,6 +63,7 @@ class TestWebApp(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertIn("No files match", response.text)
             self.assertIn("page 1 of 1", response.text)
+            self.assertIn("data-select-page", response.text)
 
     def test_library_lists_indexed_files_and_filters(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -97,6 +98,9 @@ class TestWebApp(unittest.TestCase):
                 self.assertIn("beta.gpx", page.text)
                 self.assertIn("data-file-select", page.text)
                 self.assertIn("Select root", page.text)
+                self.assertIn("Length", page.text)
+                self.assertIn("Size", page.text)
+                self.assertNotIn("Bounds", page.text)
                 self.assertIn("/static/library.js", page.text)
 
                 filtered = client.get("/library/files", params={"q": "alpha"})
@@ -586,6 +590,50 @@ class TestWebApp(unittest.TestCase):
             from shapely import from_geojson
 
             self.assertTrue(from_geojson(geometry).has_z)
+
+    def test_settings_root_remove_deletes_indexed_data(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                source = Path(temp_dir) / "src"
+                response = client.post(
+                    "/settings/root/remove",
+                    data={"remove_root_path": str(source)},
+                    follow_redirects=False,
+                )
+                self.assertEqual(response.status_code, 303)
+                self.assertIn("removed=1", response.headers["location"])
+                count = (
+                    client.app.state.database.connect()
+                    .execute("SELECT COUNT(*) AS c FROM files")
+                    .fetchone()["c"]
+                )
+            self.assertEqual(count, 0)
+            # The source file itself is never removed.
+            self.assertTrue((source / "ridge.gpx").is_file())
+
+    def test_settings_prune_removes_only_uncurated_roots(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                source = Path(temp_dir) / "src"
+                # While the root is curated, pruning is a no-op.
+                client.app.state.settings = client.app.state.settings.with_overrides(
+                    source_roots=(SourceRoot(path=str(source)),)
+                )
+                noop = client.post("/settings/prune", follow_redirects=False)
+                self.assertIn("pruned=0", noop.headers["location"])
+                # Once the root is no longer curated, pruning removes its data.
+                client.app.state.settings = client.app.state.settings.with_overrides(
+                    source_roots=()
+                )
+                response = client.post("/settings/prune", follow_redirects=False)
+                self.assertIn("pruned=1", response.headers["location"])
+                count = (
+                    client.app.state.database.connect()
+                    .execute("SELECT COUNT(*) AS c FROM files")
+                    .fetchone()["c"]
+                )
+            self.assertEqual(count, 0)
+            self.assertTrue((source / "ridge.gpx").is_file())
 
     def test_settings_enrich_fills_missing_elevation(self):
         class _Provider:
