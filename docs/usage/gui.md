@@ -75,22 +75,32 @@ reload.
 The **Map** page shows an interactive MapLibre map with online vector tiles (OpenFreeMap by
 default) and the indexed tracks, routes and POIs drawn as GeoJSON overlays.
 
-* **Fit to data** centers the map on the whole library.
-* **Draw a region:** draw a rectangle or polygon to select the artifacts that intersect it. Click
-  individual artifacts to select them directly. The selection summary shows the number of tracks,
-  routes and POIs selected.
+* **Draw a rectangle:** drag a rectangle to add every artifact that intersects it. Click individual
+  artifacts to toggle them. Selections are **additive**: drawing more rectangles or clicking more
+  artifacts grows the working set, and **Clear** empties it. The selection summary shows the number
+  of tracks, routes and POIs, the total distance, and the available elevation gain, loss and range.
+* **Saved regions:** the rectangle toolbar can save the current rectangle under a name, and re-apply
+  a saved region later. Applying a saved region re-queries the current library, so it adds the
+  artifacts that are indexed in it now; it never restores a stale artifact list.
+* **Inspector:** focusing a track or route highlights it on the map and shows its metadata and an
+  elevation profile. The profile follows the focused item, respects segment gaps, and shows a clear
+  message when an artifact has no elevation data.
 * A dark canvas is used as the base layer when online tiles are unavailable, so the overlays
   remain usable offline.
 
 ## Export panel
 
-The export panel on the Map page exports the current selection:
+The export panel on the Map page exports the current selection (from the map, Library, files,
+folders, filters or saved regions):
 
 * **Layout:** a single combined `.gpx` (default) or two files (tracks + POIs).
 * **Simplification tolerance:** optional Douglas–Peucker tolerance in degrees, pre-filled with the
   default from **Settings**; `0` keeps every point.
 * **Duplicates:** exact-duplicate files are skipped by default; enable the toggle to include them.
-* **Download:** the export is written to the application cache and offered as a download link.
+* **Generated GPX only:** the export is generated from the indexed artifacts and written to the
+  application cache and offered as a download link. Original GPX/ZIP source files are never copied
+  byte-for-byte.
+* **Empty selection:** the export button stays disabled until at least one artifact is selected.
 
 ## Read-only guarantee
 
@@ -104,5 +114,5 @@ explicitly chosen output directory.
 |---------|----------------|----------|
 | Map base layer is blank | No network access to the vector tile provider | The dark canvas fallback is shown; overlays still render. |
 | Library is empty | No source folder indexed yet | Run `gpx-kml-converter index <path>` and reload the page. |
-| Export download fails | The selection is empty | Draw a region or click artifacts before exporting. |
+| Export download fails | The selection is empty | Select artifacts on the map or in the Library before exporting. |
 | SRTM elevation unavailable | No network connection or SRTM tile missing | The action reports the skipped artifacts; re-run it later. |

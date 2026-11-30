@@ -65,8 +65,8 @@ class TestWebSmoke(unittest.TestCase):
             segment = GPXTrackSegment()
             segment.points.extend(
                 [
-                    GPXTrackPoint(latitude=latitude, longitude=8.0),
-                    GPXTrackPoint(latitude=latitude + 0.1, longitude=8.1),
+                    GPXTrackPoint(latitude=latitude, longitude=8.0, elevation=100.0),
+                    GPXTrackPoint(latitude=latitude + 0.1, longitude=8.1, elevation=150.0),
                 ]
             )
             track.segments.append(segment)
@@ -74,6 +74,14 @@ class TestWebSmoke(unittest.TestCase):
             path.write_text(gpx.to_xml(), encoding="utf-8")
         database = WorkspaceDatabase(settings.workspace_path())
         LibraryIndexer(database).index([source])
+        # Freshly indexed geometry is 2D; inject 3D coordinates so the elevation
+        # profile has data to render without depending on the SRTM provider.
+        connection = database.connect()
+        connection.execute(
+            "UPDATE tracks SET geometry_json = ?",
+            ('{"type":"LineString","coordinates":[[8,47,100],[8.1,47.1,150]]}',),
+        )
+        connection.commit()
         database.close()
 
         app = create_app(settings)
@@ -153,6 +161,45 @@ class TestWebSmoke(unittest.TestCase):
                 page.locator('[data-draw="clear"]').click()
                 self.assertEqual(page.locator('[data-count="total"]').inner_text(), "0")
                 self.assertTrue(page.locator("[data-export-submit]").is_disabled())
+
+                # Focus a track and verify the elevation profile renders.
+                page.goto(f"{base_url}/library", wait_until="domcontentloaded")
+                page.locator('[data-select-folder][data-folder-path="hikes"]').click()
+                page.wait_for_function(
+                    """document.querySelector(
+                      '[data-library-selection-summary]'
+                    ).textContent.includes('2 selected')"""
+                )
+                page.goto(f"{base_url}/map", wait_until="domcontentloaded")
+                page.wait_for_selector("#map canvas", timeout=15000)
+                page.wait_for_function(
+                    'document.querySelector(\'[data-count="total"]\').textContent === "2"'
+                )
+                # The first selected track is focused automatically; the profile
+                # SVG appears once its elevation data loads.
+                page.wait_for_selector("#elevation-profile svg", timeout=15000)
+
+                # Save the current rectangle as a named region.
+                page.locator('[data-draw="rectangle"]').click()
+                canvas = page.locator("#map canvas")
+                box = canvas.bounding_box()
+                page.mouse.move(box["x"] + box["width"] / 3, box["y"] + box["height"] / 3)
+                page.mouse.down()
+                page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+                page.mouse.up()
+                page.wait_for_function(
+                    "!document.querySelector('[data-region-action=\"save\"]').disabled"
+                )
+                page.on("dialog", lambda dialog: dialog.accept("Smoke region"))
+                page.locator('[data-region-action="save"]').click()
+                page.wait_for_function(
+                    """Array.from(document.querySelectorAll('#saved-region-select option'))
+                      .some(option => option.textContent === 'Smoke region')"""
+                )
+
+                # Export the current selection and receive a download link.
+                page.locator("[data-export-submit]").click()
+                page.wait_for_selector("[data-export-results] a", timeout=15000)
             finally:
                 server.should_exit = True
 

@@ -48,12 +48,19 @@ The web UI is a dark, modern workspace that runs locally and binds to `127.0.0.1
   POI counts, bounding box and duplicate badges.
 * **Vector map:** an interactive MapLibre map with online vector tiles (OpenFreeMap by default)
   and the indexed tracks, routes and POIs drawn as GeoJSON overlays.
-* **Region selection:** draw a rectangle or polygon (or click individual artifacts) to select
-  exactly the data you want to export.
-* **Compact export:** export the selection as a single combined `.gpx` (default) or as two files
-  (tracks + POIs), with an optional Douglas–Peucker simplification tolerance.
+* **Region selection:** draw a rectangle (or click individual artifacts) to add exactly the data you
+  want to export. Selections are additive, so multiple rectangles and individual artifacts refine one
+  working set; **Clear** empties it. Named rectangles can be saved and re-applied against the current
+  library.
+* **Inspector and elevation:** a focused track or route drives an elevation profile, while the
+  selection summary reports counts, total distance and available elevation gain, loss and range.
+* **Compact export:** export the selected artifacts as a single combined `.gpx` (default) or as two
+  files (tracks + POIs), with an optional Douglas–Peucker simplification tolerance. Exports are
+  always generated from the indexed artifacts; original source files are never copied byte-for-byte.
 * **Deduplication:** exact (SHA-256) and near-duplicate artifacts are flagged for review; nothing
   is ever deleted automatically, and duplicates are skipped in exports by default.
+* **Archives:** `.zip`/`.kmz` contents are available only when the relevant source root is
+  configured to index archives.
 
 For details, see the [web UI documentation](usage/gui.md).
 
