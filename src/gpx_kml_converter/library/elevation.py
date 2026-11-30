@@ -69,11 +69,19 @@ def _fill_waypoints(
     provider: ElevationProvider,
     progress: ProgressCallback | None,
     result: ElevationResult,
+    ids: set[int] | None = None,
 ) -> None:
-    """Fill missing waypoint elevations."""
-    rows = connection.execute(
-        "SELECT id, lat, lon FROM waypoints WHERE ele IS NULL ORDER BY id"
-    ).fetchall()
+    """Fill missing waypoint elevations, optionally limited to ``ids``."""
+    query = "SELECT id, lat, lon FROM waypoints WHERE ele IS NULL"
+    params: list[int] = []
+    if ids is not None:
+        if not ids:
+            return
+        placeholders = ",".join("?" for _ in ids)
+        query += f" AND id IN ({placeholders})"
+        params = sorted(ids)
+    query += " ORDER BY id"
+    rows = connection.execute(query, params).fetchall()
     total = len(rows)
     for index, row in enumerate(rows, start=1):
         elevation = provider.get_elevation(row["lat"], row["lon"])
@@ -99,11 +107,19 @@ def _fill_lines(
     provider: ElevationProvider,
     progress: ProgressCallback | None,
     result: ElevationResult,
+    ids: set[int] | None = None,
 ) -> None:
-    """Fill missing elevation on 2D track/route geometry."""
-    rows = connection.execute(
-        f"SELECT id, geometry_json FROM {table} WHERE geometry_json IS NOT NULL ORDER BY id"
-    ).fetchall()
+    """Fill missing elevation on 2D track/route geometry, optionally limited to ``ids``."""
+    query = f"SELECT id, geometry_json FROM {table} WHERE geometry_json IS NOT NULL"
+    params: list[int] = []
+    if ids is not None:
+        if not ids:
+            return
+        placeholders = ",".join("?" for _ in ids)
+        query += f" AND id IN ({placeholders})"
+        params = sorted(ids)
+    query += " ORDER BY id"
+    rows = connection.execute(query, params).fetchall()
     total = len(rows)
     for index, row in enumerate(rows, start=1):
         geometry = from_geojson(row["geometry_json"])
@@ -144,20 +160,53 @@ def apply_elevation(
     provider: ElevationProvider,
     *,
     kinds: tuple[str, ...] = ELEVATION_KINDS,
+    refs: list[tuple[str, int]] | None = None,
     progress: ProgressCallback | None = None,
 ) -> ElevationResult:
-    """Fill missing elevations for the requested artifact kinds and persist them."""
+    """Fill missing elevations for the requested artifact kinds and persist them.
+
+    When ``refs`` is ``None`` the whole library is processed. Otherwise only the
+    given ``(kind, id)`` artifacts are considered, which lets callers enrich a
+    single selection without touching the rest of the library.
+    """
     unknown = set(kinds) - set(ELEVATION_KINDS)
     if unknown:
         raise ValueError(f"Unknown elevation kinds: {sorted(unknown)}")
+    ids_by_kind: dict[str, set[int]] | None = None
+    if refs is not None:
+        ids_by_kind = {kind: set() for kind in ELEVATION_KINDS}
+        for kind, artifact_id in refs:
+            if kind not in ids_by_kind:
+                raise ValueError(f"Unknown elevation kind: {kind}")
+            ids_by_kind[kind].add(artifact_id)
     started = time.monotonic()
     result = ElevationResult()
     with connection:
         if "waypoint" in kinds:
-            _fill_waypoints(connection, provider, progress, result)
+            _fill_waypoints(
+                connection,
+                provider,
+                progress,
+                result,
+                ids_by_kind["waypoint"] if ids_by_kind is not None else None,
+            )
         if "track" in kinds:
-            _fill_lines(connection, "tracks", provider, progress, result)
+            _fill_lines(
+                connection,
+                "tracks",
+                provider,
+                progress,
+                result,
+                ids_by_kind["track"] if ids_by_kind is not None else None,
+            )
         if "route" in kinds:
-            _fill_lines(connection, "routes", provider, progress, result)
+            _fill_lines(
+                connection,
+                "routes",
+                provider,
+                progress,
+                result,
+                ids_by_kind["route"] if ids_by_kind is not None else None,
+            )
     result.duration_s = time.monotonic() - started
     return result

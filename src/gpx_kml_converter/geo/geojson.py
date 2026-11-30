@@ -12,17 +12,31 @@ from collections.abc import Sequence
 from shapely import from_geojson, to_geojson
 from shapely.geometry import LineString, MultiLineString, Point
 
-Coordinate = tuple[float, float]
+Coordinate = tuple[float, ...]
+
+
+def _line_coordinates(coordinates: Sequence[Coordinate]) -> list[tuple[float, ...]]:
+    """Return shapely ``(lon, lat[, elevation])`` tuples for a line.
+
+    A segment keeps its elevation only when *every* point carries one, because
+    shapely requires a uniform coordinate dimension within a single line.
+    """
+    has_elevation = bool(coordinates) and all(
+        len(coordinate) >= 3 and coordinate[2] is not None for coordinate in coordinates
+    )
+    if has_elevation:
+        return [(coordinate[1], coordinate[0], coordinate[2]) for coordinate in coordinates]
+    return [(coordinate[1], coordinate[0]) for coordinate in coordinates]
 
 
 def make_linestring(coordinates: Sequence[Coordinate]) -> LineString:
-    """Build a shapely LineString from ``(latitude, longitude)`` coordinates."""
-    return LineString([(lon, lat) for lat, lon in coordinates])
+    """Build a shapely LineString from ``(latitude, longitude[, elevation])``."""
+    return LineString(_line_coordinates(coordinates))
 
 
 def make_multilinestring(segments: Sequence[Sequence[Coordinate]]) -> MultiLineString:
-    """Build a shapely MultiLineString from ``(latitude, longitude)`` segments."""
-    return MultiLineString([[(lon, lat) for lat, lon in segment] for segment in segments])
+    """Build a shapely MultiLineString from ``(latitude, longitude[, elevation])``."""
+    return MultiLineString([_line_coordinates(segment) for segment in segments])
 
 
 def make_point(lat: float, lon: float) -> Point:
@@ -51,6 +65,10 @@ def point_to_geojson(lat: float, lon: float) -> str:
 
 
 def geojson_to_coordinates(geojson: str) -> list[Coordinate]:
-    """Return ``(latitude, longitude)`` tuples from a GeoJSON LineString."""
+    """Return ``(latitude, longitude)`` tuples from a GeoJSON LineString.
+
+    Any third (elevation) coordinate is dropped; callers that need elevation
+    should read the geometry directly.
+    """
     geometry = from_geojson(geojson)
-    return [(lat, lon) for lon, lat in geometry.coords]
+    return [(coordinate[1], coordinate[0]) for coordinate in geometry.coords]

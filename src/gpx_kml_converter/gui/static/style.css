@@ -462,6 +462,26 @@ table.data td.wrap {
   font-size: 1.3rem;
 }
 
+.elevation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin-top: 0.6rem;
+}
+
+.elevation-actions select {
+  width: auto;
+  min-width: 9rem;
+  padding: 0.3rem 0.45rem;
+  font-size: 0.85rem;
+}
+
+.elevation-actions .button {
+  padding: 0.3rem 0.55rem;
+  font-size: 0.85rem;
+}
+
 .elevation-profile {
   margin-top: 0.75rem;
 }

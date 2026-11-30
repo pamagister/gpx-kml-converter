@@ -6,6 +6,7 @@ from the same process. All persistence goes through the central SQLite library.
 
 from __future__ import annotations
 
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -61,6 +62,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.database = WorkspaceDatabase(settings.workspace_path())
+
+    def _default_elevation_provider():
+        from gpx_kml_converter.core.elevation import SRTMElevationProvider
+
+        return SRTMElevationProvider(logging.getLogger("gpx_kml_converter.elevation"))
+
+    # Overridable in tests so the enrichment endpoint can run without SRTM data.
+    app.state.elevation_provider_factory = _default_elevation_provider
 
     app.mount("/static", NoCacheStaticFiles(directory=str(BASE_DIR / "static")), name="static")
     app.include_router(health.router)

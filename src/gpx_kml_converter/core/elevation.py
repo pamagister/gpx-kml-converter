@@ -38,6 +38,11 @@ class SRTMElevationProvider:
             self.logger.warning(f"SRTM lookup failed for point ({latitude}, {longitude}): {error}")
             return None
 
+    @property
+    def is_available(self) -> bool:
+        """Return True when SRTM elevation data was loaded successfully."""
+        return self._data is not None
+
 
 class ElevationService:
     """Apply a provider and the application's stable source-value fallback."""

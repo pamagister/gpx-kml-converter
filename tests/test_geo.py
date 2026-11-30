@@ -58,6 +58,23 @@ class TestGeoJson(unittest.TestCase):
         line = make_linestring([(47.0, 8.0), (47.1, 8.1)])
         self.assertEqual(list(line.coords), [(8.0, 47.0), (8.1, 47.1)])
 
+    def test_make_linestring_preserves_elevation_when_all_points_have_it(self):
+        line = make_linestring([(47.0, 8.0, 100.0), (47.1, 8.1, 150.0)])
+        self.assertTrue(line.has_z)
+        self.assertEqual(list(line.coords), [(8.0, 47.0, 100.0), (8.1, 47.1, 150.0)])
+
+    def test_make_linestring_drops_elevation_when_any_point_lacks_it(self):
+        line = make_linestring([(47.0, 8.0, 100.0), (47.1, 8.1, None)])
+        self.assertFalse(line.has_z)
+        self.assertEqual(list(line.coords), [(8.0, 47.0), (8.1, 47.1)])
+
+    def test_geojson_round_trip_keeps_elevation_in_geometry(self):
+        geojson = line_coordinates_to_geojson([(47.0, 8.0, 100.0), (47.1, 8.1, 150.0)])
+        geometry = geojson_to_geometry(geojson)
+        self.assertTrue(geometry.has_z)
+        # The coordinate reader intentionally returns 2D (lat, lon) tuples.
+        self.assertEqual(geojson_to_coordinates(geojson), [(47.0, 8.0), (47.1, 8.1)])
+
 
 if __name__ == "__main__":
     unittest.main()

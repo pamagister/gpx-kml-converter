@@ -83,17 +83,20 @@ def _hash_file(path: Path) -> str:
 
 def _extract_track(track: GPXTrack) -> dict | None:
     """Convert a gpxpy track into a storable row (without ``file_id``)."""
-    segments = [
-        [(point.latitude, point.longitude) for point in segment.points]
+    # Keep elevation as a third coordinate so the stored geometry is 3D when the
+    # source provides it; distance/signature/bbox stay strictly 2D.
+    segments_3d = [
+        [(point.latitude, point.longitude, point.elevation) for point in segment.points]
         for segment in track.segments
         if segment.points
     ]
-    coordinates = [point for segment in segments for point in segment]
-    if not coordinates:
+    if not segments_3d:
         return None
+    segments_2d = [[(lat, lon) for lat, lon, _ in segment] for segment in segments_3d]
+    coordinates = [point for segment in segments_2d for point in segment]
     # A LineString needs at least two points; single-point segments are kept in
     # the counts but skipped for the geometry to keep it valid.
-    drawable = [segment for segment in segments if len(segment) >= 2]
+    drawable = [segment for segment in segments_3d if len(segment) >= 2]
     if len(drawable) == 1:
         geometry = make_linestring(drawable[0])
     elif len(drawable) > 1:
@@ -105,7 +108,7 @@ def _extract_track(track: GPXTrack) -> dict | None:
         "name": track.name,
         "description": track.description,
         "point_count": len(coordinates),
-        "distance_m": _line_distance(segments),
+        "distance_m": _line_distance(segments_2d),
         "bbox": bbox,
         "geometry_json": geometry_to_geojson(geometry) if geometry is not None else None,
         "signature": line_signature(track.name, coordinates),
@@ -114,18 +117,19 @@ def _extract_track(track: GPXTrack) -> dict | None:
 
 def _extract_route(route: GPXRoute) -> dict | None:
     """Convert a gpxpy route into a storable row (without ``file_id``)."""
-    coordinates = [(point.latitude, point.longitude) for point in route.points]
-    if not coordinates:
+    coordinates_3d = [(point.latitude, point.longitude, point.elevation) for point in route.points]
+    if not coordinates_3d:
         return None
-    geometry = make_linestring(coordinates) if len(coordinates) >= 2 else None
+    coordinates_2d = [(lat, lon) for lat, lon, _ in coordinates_3d]
+    geometry = make_linestring(coordinates_3d) if len(coordinates_3d) >= 2 else None
     return {
         "name": route.name,
         "description": route.description,
-        "point_count": len(coordinates),
-        "distance_m": _line_distance([coordinates]),
-        "bbox": bbox_from_points(coordinates),
+        "point_count": len(coordinates_2d),
+        "distance_m": _line_distance([coordinates_2d]),
+        "bbox": bbox_from_points(coordinates_2d),
         "geometry_json": geometry_to_geojson(geometry) if geometry is not None else None,
-        "signature": line_signature(route.name, coordinates),
+        "signature": line_signature(route.name, coordinates_2d),
     }
 
 

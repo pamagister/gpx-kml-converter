@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from gpx_kml_converter.library.catalog import FileFilter
+from gpx_kml_converter.library.elevation import apply_elevation
 from gpx_kml_converter.library.elevation_stats import (
     profile_from_geometry_json,
     stats_from_geometry_json,
@@ -80,6 +81,13 @@ class SavedRegionNameRequest(BaseModel):
     name: str
 
 
+class EnrichElevationRequest(BaseModel):
+    """Request to fill missing elevation on demand."""
+
+    scope: Literal["selection", "library"]
+    items: list[ArtifactRequest] = Field(default_factory=list)
+
+
 def _selection_response(items: list[dict]) -> dict:
     return {"items": items, "summary": summarize_selection(items)}
 
@@ -118,6 +126,59 @@ def selection_profile(request: Request, body: SelectionRequest) -> JSONResponse:
             "point_count": item.get("point_count"),
             "segments": profile_from_geometry_json(item.get("geometry")),
             "elevation": stats_from_geometry_json(item.get("geometry")).as_dict(),
+        }
+    )
+
+
+@router.post("/api/elevation/enrich")
+def enrich_elevation(request: Request, body: EnrichElevationRequest) -> JSONResponse:
+    """Fill missing elevation on demand for the selection or the whole library.
+
+    Elevation is fetched from the configured provider (SRTM by default). The
+    provider is created lazily so importing the app never requires SRTM data;
+    when it is unavailable the endpoint reports that explicitly instead of
+    silently doing nothing.
+    """
+    if body.scope == "selection" and not body.items:
+        return JSONResponse(
+            {"error": "Select at least one artifact before fetching elevation."},
+            status_code=400,
+        )
+    factory = getattr(request.app.state, "elevation_provider_factory", None)
+    if factory is not None:
+        provider = factory()
+    else:
+        import logging
+
+        from gpx_kml_converter.core.elevation import SRTMElevationProvider
+
+        provider = SRTMElevationProvider(logging.getLogger("gpx_kml_converter.elevation"))
+    if not getattr(provider, "is_available", True):
+        return JSONResponse(
+            {
+                "available": False,
+                "error": "Elevation data source is unavailable; cannot fetch missing elevation.",
+            },
+            status_code=503,
+        )
+    refs = [(item.kind, item.id) for item in body.items] if body.scope == "selection" else None
+    connection = request.app.state.database.connect()
+    try:
+        result = apply_elevation(connection, provider, refs=refs)
+    except ValueError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+    return JSONResponse(
+        {
+            "available": True,
+            "result": {
+                "artifacts_filled": result.artifacts_filled,
+                "tracks_filled": result.tracks_filled,
+                "routes_filled": result.routes_filled,
+                "waypoints_filled": result.waypoints_filled,
+                "points_filled": result.points_filled,
+                "points_total": result.points_total,
+                "duration_s": round(result.duration_s, 3),
+            },
         }
     )
 

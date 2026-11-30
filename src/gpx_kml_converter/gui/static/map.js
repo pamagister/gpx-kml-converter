@@ -62,6 +62,9 @@
   var profileHint = document.querySelector("[data-profile-hint]");
   var profileRequestToken = 0;
   var lastElevationKey = null;
+  var enrichScope = document.getElementById("enrich-scope");
+  var enrichButton = document.querySelector("[data-enrich-elevation]");
+  var enrichHint = document.querySelector("[data-enrich-hint]");
 
   var mode = null;
   var rectangleStart = null;
@@ -86,6 +89,21 @@
     if (exportHint) {
       exportHint.textContent = text;
     }
+  }
+
+  function setEnrichHint(text) {
+    if (enrichHint) {
+      enrichHint.textContent = text;
+    }
+  }
+
+  function updateEnrichButton(state) {
+    if (!enrichButton || !enrichScope) {
+      return;
+    }
+    var scope = enrichScope.value || "selection";
+    var hasItems = Boolean(state && state.items && state.items.length);
+    enrichButton.disabled = scope === "selection" && !hasItems;
   }
 
   function formatDistance(distanceM) {
@@ -398,6 +416,7 @@
     if (exportButton) {
       exportButton.disabled = state.items.length === 0;
     }
+    updateEnrichButton(state);
     if (!mapLoaded) {
       if (state.focus) {
         showDetails(featureByKey[itemKey(state.focus)]);
@@ -826,6 +845,64 @@
     }
   }
 
+  function refreshElevationNow() {
+    lastElevationKey = null;
+    var state = selection.get();
+    refreshElevation(state.items);
+    loadProfile(state.focus);
+  }
+
+  function submitEnrichElevation() {
+    if (!enrichScope) {
+      return;
+    }
+    var scope = enrichScope.value || "selection";
+    var state = selection.get();
+    if (scope === "selection" && !state.items.length) {
+      setEnrichHint("Select at least one artifact first.");
+      return;
+    }
+    var body = { scope: scope, items: scope === "selection" ? state.items : [] };
+    if (enrichButton) {
+      enrichButton.disabled = true;
+    }
+    setEnrichHint("Fetching missing elevation…");
+    requestJson("/api/elevation/enrich", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+      .then(function (data) {
+        if (data.available === false) {
+          setEnrichHint(data.error || "Elevation data source is unavailable.");
+          return;
+        }
+        var result = data.result || {};
+        setEnrichHint(
+          "Filled elevation for " + (result.artifacts_filled || 0) +
+            " artifact(s) (" + (result.points_filled || 0) + " point(s))."
+        );
+        refreshElevationNow();
+      })
+      .catch(function (error) {
+        setEnrichHint("Elevation fetch failed: " + error.message);
+      })
+      .then(function () {
+        updateEnrichButton(selection.get());
+      });
+  }
+
+  function installElevationControls() {
+    if (enrichScope) {
+      enrichScope.addEventListener("change", function () {
+        updateEnrichButton(selection.get());
+      });
+    }
+    if (enrichButton) {
+      enrichButton.addEventListener("click", submitEnrichElevation);
+    }
+  }
+
   function loadLibrary() {
     return requestJson(
       "/api/map/features?tolerance=" + encodeURIComponent(tolerance)
@@ -1003,6 +1080,8 @@
     installRegionControls();
     installMapSelection();
     installExportControls();
+    installElevationControls();
+    updateEnrichButton(selection.get());
     window.addEventListener(selection.changeEvent, function (event) {
       renderSelection(event.detail);
     });

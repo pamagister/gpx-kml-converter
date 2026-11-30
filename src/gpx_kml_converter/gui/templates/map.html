@@ -49,6 +49,16 @@
           <div class="stat"><dt>Elevation loss</dt><dd data-count="elevation-loss">—</dd></div>
           <div class="stat"><dt>Elevation range</dt><dd data-count="elevation-range">—</dd></div>
         </div>
+        <div class="elevation-actions">
+          <select id="enrich-scope" aria-label="Elevation fetch scope">
+            <option value="selection">Selected artifacts</option>
+            <option value="library">Entire library</option>
+          </select>
+          <button class="button" type="button" data-enrich-elevation disabled>
+            Fetch missing elevation
+          </button>
+        </div>
+        <p class="muted" data-enrich-hint></p>
       </div>
       <div class="panel">
         <h2>Details</h2>

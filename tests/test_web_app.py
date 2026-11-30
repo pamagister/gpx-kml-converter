@@ -302,6 +302,60 @@ class TestWebApp(unittest.TestCase):
                 self.assertEqual(rejected.status_code, 400)
                 self.assertIn("error", rejected.json())
 
+    def test_elevation_enrich_fills_selected_artifacts(self):
+        class _Provider:
+            is_available = True
+
+            def get_elevation(self, latitude, longitude):
+                return 300.0
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                client.app.state.elevation_provider_factory = _Provider
+                features = client.get("/api/map/features").json()["features"]
+                track_id = features[0]["properties"]["id"]
+
+                enriched = client.post(
+                    "/api/elevation/enrich",
+                    json={
+                        "scope": "selection",
+                        "items": [{"kind": "track", "id": track_id}],
+                    },
+                )
+                self.assertEqual(enriched.status_code, 200)
+                self.assertTrue(enriched.json()["available"])
+                self.assertEqual(enriched.json()["result"]["tracks_filled"], 1)
+
+                profile = client.post(
+                    "/api/selection/profile",
+                    json={"items": [{"kind": "track", "id": track_id}]},
+                )
+                self.assertTrue(profile.json()["elevation"]["available"])
+
+    def test_elevation_enrich_rejects_empty_selection(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                response = client.post(
+                    "/api/elevation/enrich", json={"scope": "selection", "items": []}
+                )
+            self.assertEqual(response.status_code, 400)
+
+    def test_elevation_enrich_reports_unavailable_source(self):
+        class _Unavailable:
+            is_available = False
+
+            def get_elevation(self, latitude, longitude):
+                return None
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                client.app.state.elevation_provider_factory = _Unavailable
+                response = client.post(
+                    "/api/elevation/enrich", json={"scope": "library", "items": []}
+                )
+            self.assertEqual(response.status_code, 503)
+            self.assertFalse(response.json()["available"])
+
     def test_export_returns_download_links(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             with self._seed_client(temp_dir) as client:

@@ -98,6 +98,51 @@ class TestElevation(unittest.TestCase):
                 apply_elevation(database.connect(), _FixedProvider(), kinds=("bogus",))
             database.close()
 
+    def test_scope_limits_enrichment_to_given_refs(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir) / "src"
+            root.mkdir()
+            for name, lat in (("First", 47.0), ("Second", 48.0)):
+                track = GPXTrack(name=name)
+                segment = GPXTrackSegment()
+                segment.points.extend(
+                    [
+                        GPXTrackPoint(latitude=lat, longitude=8.0),
+                        GPXTrackPoint(latitude=lat + 0.1, longitude=8.1),
+                    ]
+                )
+                track.segments.append(segment)
+                gpx = GPX()
+                gpx.tracks.append(track)
+                (root / f"{name.lower()}.gpx").write_text(gpx.to_xml(), encoding="utf-8")
+            database = WorkspaceDatabase(Path(temp_dir) / "library.sqlite3")
+            LibraryIndexer(database).index([root])
+            connection = database.connect()
+            target_id = connection.execute("SELECT id FROM tracks WHERE name = 'First'").fetchone()[
+                "id"
+            ]
+            result = apply_elevation(connection, _FixedProvider(300.0), refs=[("track", target_id)])
+            self.assertEqual(result.tracks_filled, 1)
+            rows = connection.execute(
+                "SELECT name, geometry_json FROM tracks ORDER BY name"
+            ).fetchall()
+            filled = {row["name"]: from_geojson(row["geometry_json"]).has_z for row in rows}
+            self.assertEqual(filled, {"First": True, "Second": False})
+            database.close()
+
+    def test_unavailable_provider_fills_nothing(self):
+        class _UnavailableProvider:
+            is_available = False
+
+            def get_elevation(self, latitude, longitude):
+                return None
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = _seed(temp_dir)
+            result = apply_elevation(database.connect(), _UnavailableProvider())
+            self.assertEqual(result.artifacts_filled, 0)
+            database.close()
+
 
 if __name__ == "__main__":
     unittest.main()
