@@ -89,6 +89,7 @@ def library(
             "stats": _library_stats(connection),
             "extensions": distinct_extensions(connection),
             "parse_statuses": distinct_parse_statuses(connection),
+            "default_export_tolerance": request.app.state.settings.export_tolerance,
             "page_title": "Library",
         }
     )

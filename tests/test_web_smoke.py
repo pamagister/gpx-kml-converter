@@ -109,6 +109,22 @@ class TestWebSmoke(unittest.TestCase):
                 self.assertIn("Library", page.title())
                 self.assertTrue(page.query_selector("table.data"))
 
+                # The library page offers the export form in a right-hand tool
+                # sidebar, separate from the main content.
+                lib_layout = page.evaluate(
+                    """() => {
+                      const main = document.querySelector('.library-main').getBoundingClientRect();
+                      const tool = document.querySelector('.library-layout .tool-sidebar').getBoundingClientRect();
+                      return {
+                        mainRight: main.right,
+                        toolLeft: tool.left,
+                        hasForm: !!document.getElementById('export-form'),
+                      };
+                    }"""
+                )
+                self.assertTrue(lib_layout["hasForm"])
+                self.assertLess(lib_layout["mainRight"], lib_layout["toolLeft"])
+
                 one_file = (
                     page.locator("tr").filter(has_text="one.gpx").locator("[data-file-select]")
                 )

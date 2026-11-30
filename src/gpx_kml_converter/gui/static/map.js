@@ -37,10 +37,6 @@
   var selection = window.GpxSelection;
   var details = document.getElementById("feature-details");
   var hint = document.querySelector("[data-draw-hint]");
-  var exportForm = document.getElementById("export-form");
-  var exportHint = document.querySelector("[data-export-hint]");
-  var exportResults = document.querySelector("[data-export-results]");
-  var exportButton = document.querySelector("[data-export-submit]");
   var regionSelect = document.getElementById("saved-region-select");
   var regionButtons = {
     apply: document.querySelector('[data-region-action="apply"]'),
@@ -84,12 +80,6 @@
   function setHint(text) {
     if (hint) {
       hint.textContent = text;
-    }
-  }
-
-  function setExportHint(text) {
-    if (exportHint) {
-      exportHint.textContent = text;
     }
   }
 
@@ -547,9 +537,6 @@
     state = state || selection.get();
     updateCounts(state.items);
     refreshElevation(state.items);
-    if (exportButton) {
-      exportButton.disabled = state.items.length === 0;
-    }
     updateEnrichButton(state);
     if (!mapLoaded) {
       if (state.focus) {
@@ -690,10 +677,6 @@
     }
     updateRegionControls();
     setHint("Selection cleared. Saved regions are unchanged.");
-    setExportHint("Select artifacts from the map or Library.");
-    if (exportResults) {
-      exportResults.replaceChildren();
-    }
   }
 
   function updateRegionControls() {
@@ -899,83 +882,6 @@
     }
     if (regionButtons.delete) {
       regionButtons.delete.addEventListener("click", deleteSavedRegion);
-    }
-  }
-
-  function renderExport(result) {
-    if (!exportResults) {
-      return;
-    }
-    if (result.error) {
-      var error = document.createElement("p");
-      error.className = "error";
-      error.textContent = result.error;
-      exportResults.replaceChildren(error);
-      return;
-    }
-    var parts = [];
-    var summary = document.createElement("p");
-    summary.className = "muted";
-    summary.textContent =
-      result.counts.total + " artifact(s), " +
-      result.skipped_duplicates + " duplicate(s) skipped.";
-    parts.push(summary);
-    if (result.files.length) {
-      var list = document.createElement("ul");
-      list.className = "download-list";
-      result.files.forEach(function (file) {
-        var item = document.createElement("li");
-        var link = document.createElement("a");
-        link.href = file.url;
-        link.download = "";
-        link.textContent = file.name;
-        item.appendChild(link);
-        item.appendChild(document.createTextNode(" (" + file.size + " bytes)"));
-        list.appendChild(item);
-      });
-      parts.push(list);
-    } else {
-      var empty = document.createElement("p");
-      empty.className = "muted";
-      empty.textContent = "Nothing to export for this selection.";
-      parts.push(empty);
-    }
-    exportResults.replaceChildren.apply(exportResults, parts);
-  }
-
-  function submitExport(event) {
-    event.preventDefault();
-    var state = selection.get();
-    if (!state.items.length) {
-      setExportHint("Select at least one artifact first.");
-      return;
-    }
-    var elements = exportForm.elements;
-    var body = {
-      items: state.items,
-      mode: elements.mode.value,
-      tolerance: parseFloat(elements.tolerance.value) || 0,
-      skip_duplicates: elements.skip_duplicates.checked,
-      name: elements.name.value || "export",
-    };
-    setExportHint("Exporting selection...");
-    requestJson("/api/export", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    })
-      .then(function (data) {
-        setExportHint("Export complete.");
-        renderExport(data);
-      })
-      .catch(function (error) {
-        setExportHint("Export failed: " + error.message);
-      });
-  }
-
-  function installExportControls() {
-    if (exportForm) {
-      exportForm.addEventListener("submit", submitExport);
     }
   }
 
@@ -1215,7 +1121,6 @@
     mapLoaded = true;
     installRegionControls();
     installMapSelection();
-    installExportControls();
     installElevationControls();
     updateEnrichButton(selection.get());
     window.addEventListener("resize", function () {

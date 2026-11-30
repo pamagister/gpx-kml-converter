@@ -345,7 +345,7 @@ table.data td.wrap {
 /* Map layout */
 .map-layout {
   display: grid;
-  grid-template-columns: 320px 1fr;
+  grid-template-columns: 320px 1fr 300px;
   gap: var(--gap);
   align-items: start;
 }
@@ -360,8 +360,9 @@ table.data td.wrap {
   flex-direction: column;
   gap: var(--gap);
   min-width: 0;
-  /* Keep the map on the right, details sidebar on the left. */
+  /* Center column: map plus elevation profile. */
   grid-column: 2;
+  grid-row: 1;
 }
 
 .elevation-panel {
@@ -463,8 +464,38 @@ table.data td.wrap {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
-  /* Left column on wide screens. */
+  /* Left column on wide screens; independently scrollable. */
   grid-column: 1;
+  grid-row: 1;
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+}
+
+/* Right-hand tool sidebar (export) on wide screens; independently scrollable. */
+.tool-sidebar {
+  grid-column: 3;
+  grid-row: 1;
+  position: sticky;
+  top: 1rem;
+  max-height: calc(100vh - 2rem);
+  overflow: auto;
+}
+
+/* Library page: main content plus a right-hand export tool sidebar. */
+.library-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: var(--gap);
+  align-items: start;
+}
+
+.library-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
 }
 
 /* Compact, single-line info list in the sidebar (no large tiles). */
@@ -619,6 +650,33 @@ table.data td.wrap {
   color: var(--danger);
 }
 
+@media (max-width: 1100px) {
+  /* Drop the right tool sidebar below the main content on narrower screens. */
+  .map-layout {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+
+  .map-main {
+    grid-column: 2;
+  }
+
+  .tool-sidebar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    position: static;
+    max-height: none;
+  }
+
+  .library-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .library-layout .tool-sidebar {
+    position: static;
+    max-height: none;
+  }
+}
+
 @media (max-width: 900px) {
   .map-layout {
     grid-template-columns: 1fr;
@@ -627,12 +685,22 @@ table.data td.wrap {
   /* Stack map first, then the details sidebar, on narrow screens. */
   .map-main {
     grid-column: 1;
+    grid-row: auto;
     order: 1;
   }
 
   .map-sidebar {
     grid-column: 1;
+    grid-row: auto;
     order: 2;
+    position: static;
+    max-height: none;
+  }
+
+  .map-layout .tool-sidebar {
+    grid-column: 1;
+    grid-row: auto;
+    order: 3;
   }
 
   .map-region-toolbar {
