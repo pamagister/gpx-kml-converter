@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -355,6 +356,74 @@ class TestWebApp(unittest.TestCase):
                 )
             self.assertEqual(response.status_code, 503)
             self.assertFalse(response.json()["available"])
+
+    def test_archive_contents_endpoint_lists_members(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            settings = Settings(
+                data_dir=Path(temp_dir),
+                cache_dir=Path(temp_dir) / "cache",
+                open_browser=False,
+            )
+            source = Path(temp_dir) / "src"
+            source.mkdir()
+            gpx = GPX()
+            track = GPXTrack(name="Loose")
+            segment = GPXTrackSegment()
+            segment.points.extend(
+                [
+                    GPXTrackPoint(latitude=47.0, longitude=8.0),
+                    GPXTrackPoint(latitude=47.1, longitude=8.1),
+                ]
+            )
+            track.segments.append(segment)
+            gpx.tracks.append(track)
+            (source / "loose.gpx").write_text(gpx.to_xml(), encoding="utf-8")
+
+            member = GPX()
+            member_track = GPXTrack(name="Member")
+            member_segment = GPXTrackSegment()
+            member_segment.points.extend(
+                [
+                    GPXTrackPoint(latitude=48.0, longitude=9.0),
+                    GPXTrackPoint(latitude=48.1, longitude=9.1),
+                ]
+            )
+            member_track.segments.append(member_segment)
+            member.tracks.append(member_track)
+            member_path = Path(temp_dir) / "member.gpx"
+            member_path.write_text(member.to_xml(), encoding="utf-8")
+            archive = source / "bundle.zip"
+            with zipfile.ZipFile(archive, "w") as zip_file:
+                zip_file.write(member_path, "trails/member.gpx")
+
+            database = WorkspaceDatabase(settings.workspace_path())
+            LibraryIndexer(database).index([source], include_archives=True)
+            database.close()
+
+            with TestClient(create_app(settings)) as client:
+                connection = client.app.state.database.connect()
+                zip_id = connection.execute("SELECT id FROM files WHERE ext = '.zip'").fetchone()[
+                    "id"
+                ]
+                loose_id = connection.execute("SELECT id FROM files WHERE ext = '.gpx'").fetchone()[
+                    "id"
+                ]
+
+                listed = client.get(f"/api/files/{zip_id}/archive")
+                self.assertEqual(listed.status_code, 200)
+                payload = listed.json()
+                self.assertTrue(payload["is_archive"])
+                self.assertEqual(
+                    [member["name"] for member in payload["members"]],
+                    ["trails/member.gpx"],
+                )
+
+                non_archive = client.get(f"/api/files/{loose_id}/archive")
+                self.assertEqual(non_archive.status_code, 200)
+                self.assertFalse(non_archive.json()["is_archive"])
+
+                missing = client.get("/api/files/999999/archive")
+                self.assertEqual(missing.status_code, 404)
 
     def test_export_returns_download_links(self):
         with tempfile.TemporaryDirectory() as temp_dir:

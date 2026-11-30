@@ -554,6 +554,21 @@ table.data td.wrap {
   margin: 0.2rem 0;
 }
 
+.archive-members {
+  margin: 0.3rem 0 0;
+  font-size: 0.85rem;
+}
+
+.archive-member-list {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.archive-member-list li {
+  margin: 0.1rem 0;
+  font-family: var(--mono, monospace);
+}
+
 .error {
   color: var(--danger);
 }

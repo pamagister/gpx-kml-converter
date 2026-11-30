@@ -134,6 +134,46 @@
       });
   }
 
+  function toggleArchive(button) {
+    var fileId = button.getAttribute("data-file-id");
+    var container = document.querySelector(
+      '[data-archive-members="' + fileId + '"]'
+    );
+    if (!container) {
+      return;
+    }
+    var willShow = container.hidden;
+    container.hidden = !willShow;
+    button.setAttribute("aria-expanded", willShow ? "true" : "false");
+    if (!willShow || container.dataset.loaded === "true") {
+      return;
+    }
+    container.dataset.loaded = "true";
+    container.textContent = "Loading…";
+    requestJson("/api/files/" + encodeURIComponent(fileId) + "/archive")
+      .then(function (data) {
+        container.replaceChildren();
+        if (!data.is_archive || !data.members.length) {
+          var empty = document.createElement("span");
+          empty.className = "muted";
+          empty.textContent = "No GPX/KML members found.";
+          container.appendChild(empty);
+          return;
+        }
+        var list = document.createElement("ul");
+        list.className = "archive-member-list";
+        data.members.forEach(function (member) {
+          var item = document.createElement("li");
+          item.textContent = member.name;
+          list.appendChild(item);
+        });
+        container.appendChild(list);
+      })
+      .catch(function (error) {
+        container.textContent = "Could not load contents: " + error.message;
+      });
+  }
+
   function selectMatchingFiles() {
     var form = document.querySelector("#file-results")
       ? document.querySelector(".panel form.toolbar")
@@ -175,6 +215,10 @@
     }
     if (event.target.closest("[data-select-matching]")) {
       selectMatchingFiles();
+    }
+    var archiveToggle = event.target.closest("[data-archive-toggle]");
+    if (archiveToggle) {
+      toggleArchive(archiveToggle);
     }
     if (event.target.closest("[data-clear-selection]")) {
       selection.clear();

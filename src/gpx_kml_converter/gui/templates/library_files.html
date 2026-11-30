@@ -31,6 +31,11 @@
                   aria-label="Select all files in {{ file.source_root_path }}{% if file.folder_path %}/{{ file.folder_path }}{% endif %}">
             {% if file.folder_path %}Select folder{% else %}Select source root{% endif %}
           </button>
+          {% if file.ext|lower in ['.zip', '.kmz'] %}
+          <button class="button ghost small" type="button" data-archive-toggle
+                  data-file-id="{{ file.id }}" aria-expanded="false">Contents</button>
+          <div class="archive-members" data-archive-members="{{ file.id }}" hidden></div>
+          {% endif %}
         </td>
         <td><span class="badge">{{ file.ext }}</span></td>
         <td>

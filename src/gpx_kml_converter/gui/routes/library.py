@@ -7,12 +7,13 @@ All queries are read-only; source files are never touched.
 
 from __future__ import annotations
 
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from gpx_kml_converter.gui.templating import TEMPLATES
+from gpx_kml_converter.library.archive import is_archive, list_archive_members
 from gpx_kml_converter.library.catalog import (
     FileFilter,
     distinct_extensions,
@@ -108,3 +109,22 @@ def library_files(
     filter_ = _build_filter(q, parse_status, ext, page, page_size)
     context = _page_context(connection, filter_, page, page_size)
     return TEMPLATES.TemplateResponse(request, "library_files.html", context)
+
+
+@router.get("/api/files/{file_id}/archive")
+def file_archive(request: Request, file_id: int) -> JSONResponse:
+    """List the GPX/KML members of an indexed archive (read-only).
+
+    Returns ``is_archive: false`` for non-archive files, and 404 when the file
+    row or the archive on disk is missing.
+    """
+    connection = request.app.state.database.connect()
+    row = connection.execute("SELECT abs_path FROM files WHERE id = ?", (file_id,)).fetchone()
+    if row is None:
+        return JSONResponse({"error": "File not found."}, status_code=404)
+    path = Path(row["abs_path"])
+    if not is_archive(path):
+        return JSONResponse({"is_archive": False, "members": []})
+    if not path.is_file():
+        return JSONResponse({"error": "Archive file is missing."}, status_code=404)
+    return JSONResponse({"is_archive": True, "members": list_archive_members(path)})
