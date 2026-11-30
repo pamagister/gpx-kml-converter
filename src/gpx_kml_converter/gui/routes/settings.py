@@ -8,12 +8,15 @@ an action to index the configured roots. Preferences are persisted to
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from gpx_kml_converter.config.settings import MAP_STYLES, SourceRoot, save_settings
 from gpx_kml_converter.gui.templating import TEMPLATES
 from gpx_kml_converter.library.curated import index_source_roots
+from gpx_kml_converter.library.elevation import apply_elevation
 
 router = APIRouter()
 
@@ -40,7 +43,14 @@ def _roots_from_form(form) -> list[SourceRoot]:
 
 
 @router.get("/settings", response_class=HTMLResponse)
-def settings_page(request: Request, saved: int = 0, indexed: int = 0) -> HTMLResponse:
+def settings_page(
+    request: Request,
+    saved: int = 0,
+    indexed: int = 0,
+    reindexed: int = 0,
+    enriched: int = 0,
+    enrich_error: int = 0,
+) -> HTMLResponse:
     """Render the compact settings form with the current preferences."""
     current = request.app.state.settings
     context = {
@@ -50,6 +60,9 @@ def settings_page(request: Request, saved: int = 0, indexed: int = 0) -> HTMLRes
         "map_styles": MAP_STYLES,
         "saved": saved,
         "indexed": indexed,
+        "reindexed": reindexed,
+        "enriched": enriched,
+        "enrich_error": enrich_error,
     }
     return TEMPLATES.TemplateResponse(request, "settings.html", context)
 
@@ -79,3 +92,40 @@ def index_configured(request: Request) -> RedirectResponse:
     database = request.app.state.database
     result = index_source_roots(database, settings.source_roots)
     return RedirectResponse(f"/settings?indexed={result.files_indexed}", status_code=303)
+
+
+@router.post("/settings/reindex")
+def reindex_configured(request: Request) -> RedirectResponse:
+    """Re-parse every configured source root, ignoring the unchanged check.
+
+    Incremental indexing skips files whose size, mtime and hash are unchanged.
+    That is correct for speed but means source elevation added after a file was
+    first indexed is not picked up. A forced re-index re-parses everything so
+    stale 2D geometries gain their source elevation. Source files are only read.
+    """
+    settings = request.app.state.settings
+    database = request.app.state.database
+    result = index_source_roots(database, settings.source_roots, incremental=False)
+    return RedirectResponse(f"/settings?reindexed={result.files_indexed}", status_code=303)
+
+
+@router.post("/settings/enrich")
+def enrich_library(request: Request) -> RedirectResponse:
+    """Fill missing elevation for the whole curated library and persist it.
+
+    Artifacts that already carry elevation are skipped, so re-running only fills
+    what is still missing. When the elevation provider is unavailable the user is
+    redirected back with an explicit notice instead of a silent no-op.
+    """
+    factory = getattr(request.app.state, "elevation_provider_factory", None)
+    if factory is not None:
+        provider = factory()
+    else:
+        from gpx_kml_converter.core.elevation import SRTMElevationProvider
+
+        provider = SRTMElevationProvider(logging.getLogger("gpx_kml_converter.elevation"))
+    if not getattr(provider, "is_available", True):
+        return RedirectResponse("/settings?enrich_error=1", status_code=303)
+    database = request.app.state.database
+    result = apply_elevation(database.connect(), provider)
+    return RedirectResponse(f"/settings?enriched={result.artifacts_filled}", status_code=303)

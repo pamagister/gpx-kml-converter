@@ -178,6 +178,10 @@ class TestWebSmoke(unittest.TestCase):
                 # The first selected track is focused automatically; the profile
                 # SVG appears once its elevation data loads.
                 page.wait_for_selector("#elevation-profile svg", timeout=15000)
+                # The profile draws a grid with elevation (Y) and distance (X) labels.
+                self.assertGreater(
+                    page.locator("#elevation-profile .profile-axis-label").count(), 0
+                )
                 # Clicking the profile locates the point on the map without errors.
                 profile_box = page.locator("#elevation-profile svg").bounding_box()
                 page.mouse.click(

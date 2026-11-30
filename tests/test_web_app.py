@@ -533,6 +533,108 @@ class TestWebApp(unittest.TestCase):
             database.close()
             self.assertEqual(count, 1)
 
+    def _write_gpx(self, path: Path, name: str, elevation: float | None) -> None:
+        gpx = GPX()
+        track = GPXTrack(name=name)
+        segment = GPXTrackSegment()
+        segment.points.extend(
+            [
+                GPXTrackPoint(latitude=47.0, longitude=8.0, elevation=elevation),
+                GPXTrackPoint(latitude=47.1, longitude=8.1, elevation=elevation),
+            ]
+        )
+        track.segments.append(segment)
+        gpx.tracks.append(track)
+        path.write_text(gpx.to_xml(), encoding="utf-8")
+
+    def test_settings_reindex_heals_stale_2d_geometry(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "src"
+            source.mkdir()
+            gpx_path = source / "ridge.gpx"
+            self._write_gpx(gpx_path, "Ridge", elevation=None)
+            settings = Settings(
+                data_dir=Path(temp_dir),
+                cache_dir=Path(temp_dir) / "cache",
+                open_browser=False,
+                source_roots=(SourceRoot(path=str(source)),),
+            )
+            with TestClient(create_app(settings)) as client:
+                client.post("/settings/index", follow_redirects=False)
+                # Rewrite the source with elevation, then make the file look
+                # unchanged so incremental indexing would skip it.
+                self._write_gpx(gpx_path, "Ridge", elevation=250.0)
+                stat = gpx_path.stat()
+                connection = client.app.state.database.connect()
+                connection.execute(
+                    "UPDATE files SET size = ?, mtime = ?", (stat.st_size, stat.st_mtime)
+                )
+                connection.commit()
+
+                incremental = client.post("/settings/index", follow_redirects=False)
+                self.assertIn("indexed=0", incremental.headers["location"])
+                forced = client.post("/settings/reindex", follow_redirects=False)
+                self.assertIn("reindexed=1", forced.headers["location"])
+
+            database = WorkspaceDatabase(settings.workspace_path())
+            geometry = (
+                database.connect()
+                .execute("SELECT geometry_json FROM tracks")
+                .fetchone()["geometry_json"]
+            )
+            database.close()
+            from shapely import from_geojson
+
+            self.assertTrue(from_geojson(geometry).has_z)
+
+    def test_settings_enrich_fills_missing_elevation(self):
+        class _Provider:
+            is_available = True
+
+            def get_elevation(self, latitude, longitude):
+                return 300.0
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            source = Path(temp_dir) / "src"
+            source.mkdir()
+            self._write_gpx(source / "ridge.gpx", "Ridge", elevation=None)
+            settings = Settings(
+                data_dir=Path(temp_dir),
+                cache_dir=Path(temp_dir) / "cache",
+                open_browser=False,
+                source_roots=(SourceRoot(path=str(source)),),
+            )
+            with TestClient(create_app(settings)) as client:
+                client.app.state.elevation_provider_factory = _Provider
+                client.post("/settings/index", follow_redirects=False)
+                response = client.post("/settings/enrich", follow_redirects=False)
+            self.assertEqual(response.status_code, 303)
+            self.assertIn("enriched=1", response.headers["location"])
+            database = WorkspaceDatabase(settings.workspace_path())
+            geometry = (
+                database.connect()
+                .execute("SELECT geometry_json FROM tracks")
+                .fetchone()["geometry_json"]
+            )
+            database.close()
+            from shapely import from_geojson
+
+            self.assertTrue(from_geojson(geometry).has_z)
+
+    def test_settings_enrich_reports_unavailable_source(self):
+        class _Unavailable:
+            is_available = False
+
+            def get_elevation(self, latitude, longitude):
+                return None
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                client.app.state.elevation_provider_factory = _Unavailable
+                response = client.post("/settings/enrich", follow_redirects=False)
+            self.assertEqual(response.status_code, 303)
+            self.assertIn("enrich_error=1", response.headers["location"])
+
     def test_map_page_uses_configured_default_export_tolerance(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             settings = Settings(

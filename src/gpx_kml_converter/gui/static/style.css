@@ -499,9 +499,21 @@ table.data td.wrap {
 
 .elevation-profile .profile-svg {
   width: 100%;
-  height: 110px;
+  height: 150px;
   display: block;
   cursor: crosshair;
+}
+
+.elevation-profile .profile-axis-label {
+  font-size: 9px;
+  fill: var(--muted);
+  font-family: var(--mono, monospace);
+}
+
+.elevation-profile .profile-axis-caption {
+  font-size: 9px;
+  fill: var(--muted);
+  font-family: var(--mono, monospace);
 }
 
 .elevation-profile .profile-empty {

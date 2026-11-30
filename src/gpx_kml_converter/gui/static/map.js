@@ -214,7 +214,7 @@
       return;
     }
     var x = ((event.clientX - rect.left) / rect.width) * svg._profileWidth;
-    var distance = ((x - meta.padding) / meta.plotWidth) * meta.maxDistance;
+    var distance = ((x - meta.left) / meta.plotWidth) * meta.maxDistance;
     var best = null;
     var bestDelta = Infinity;
     svg._profilePoints.forEach(function (sample) {
@@ -236,10 +236,22 @@
     map.flyTo({ center: [best.lon, best.lat], zoom: Math.max(map.getZoom(), 12) });
   }
 
+  function svgElement(namespace, name, attributes) {
+    var element = document.createElementNS(namespace, name);
+    Object.keys(attributes || {}).forEach(function (key) {
+      element.setAttribute(key, attributes[key]);
+    });
+    return element;
+  }
+
   function buildProfileSvg(segments) {
+    var namespace = "http://www.w3.org/2000/svg";
     var width = Math.max(320, profileContainer ? profileContainer.clientWidth : 320);
-    var height = 110;
-    var padding = 10;
+    var height = 150;
+    // Margins leave room for the elevation (Y) and distance (X) axis labels.
+    var margin = { top: 12, right: 14, bottom: 24, left: 48 };
+    var plotWidth = width - margin.left - margin.right;
+    var plotHeight = height - margin.top - margin.bottom;
     var points = [];
     segments.forEach(function (segment) {
       (segment.samples || []).forEach(function (sample) {
@@ -262,8 +274,96 @@
     if (maxDistance <= 0 || maxElevation === minElevation) {
       return null;
     }
-    var plotWidth = width - padding * 2;
-    var plotHeight = height - padding * 2;
+    var svg = svgElement(namespace, "svg", {
+      viewBox: "0 0 " + width + " " + height,
+      preserveAspectRatio: "none",
+      role: "img",
+      "aria-label": "Elevation profile; elevation on the Y axis, distance on the X axis. Click to locate on the map.",
+      class: "profile-svg",
+    });
+
+    function xFor(distance) {
+      return margin.left + (distance / maxDistance) * plotWidth;
+    }
+    function yFor(elevation) {
+      return (
+        margin.top +
+        plotHeight -
+        ((elevation - minElevation) / (maxElevation - minElevation)) * plotHeight
+      );
+    }
+
+    // Horizontal grid lines with elevation labels (Y axis).
+    var yDivisions = 4;
+    for (var yi = 0; yi <= yDivisions; yi += 1) {
+      var elevation = minElevation + ((maxElevation - minElevation) * yi) / yDivisions;
+      var y = yFor(elevation);
+      svg.appendChild(
+        svgElement(namespace, "line", {
+          x1: margin.left,
+          y1: y,
+          x2: margin.left + plotWidth,
+          y2: y,
+          stroke: "#e2e2e2",
+          "stroke-width": "1",
+          "vector-effect": "non-scaling-stroke",
+        })
+      );
+      var yLabel = svgElement(namespace, "text", {
+        x: margin.left - 6,
+        y: y + 3,
+        "text-anchor": "end",
+        class: "profile-axis-label",
+      });
+      yLabel.textContent = Math.round(elevation) + "";
+      svg.appendChild(yLabel);
+    }
+
+    // Vertical grid lines with distance labels (X axis, kilometres).
+    var xDivisions = 5;
+    for (var xi = 0; xi <= xDivisions; xi += 1) {
+      var distance = (maxDistance * xi) / xDivisions;
+      var x = xFor(distance);
+      svg.appendChild(
+        svgElement(namespace, "line", {
+          x1: x,
+          y1: margin.top,
+          x2: x,
+          y2: margin.top + plotHeight,
+          stroke: "#eeeeee",
+          "stroke-width": "1",
+          "vector-effect": "non-scaling-stroke",
+        })
+      );
+      var xLabel = svgElement(namespace, "text", {
+        x: x,
+        y: margin.top + plotHeight + 14,
+        "text-anchor": "middle",
+        class: "profile-axis-label",
+      });
+      xLabel.textContent = (distance / 1000).toFixed(1) + "";
+      svg.appendChild(xLabel);
+    }
+
+    // Axis captions.
+    var yCaption = svgElement(namespace, "text", {
+      x: margin.left - 6,
+      y: margin.top - 2,
+      "text-anchor": "end",
+      class: "profile-axis-caption",
+    });
+    yCaption.textContent = "m";
+    svg.appendChild(yCaption);
+    var xCaption = svgElement(namespace, "text", {
+      x: margin.left + plotWidth,
+      y: height - 2,
+      "text-anchor": "end",
+      class: "profile-axis-caption",
+    });
+    xCaption.textContent = "km";
+    svg.appendChild(xCaption);
+
+    // The elevation line itself.
     var pathParts = [];
     var started = false;
     segments.forEach(function (segment) {
@@ -272,11 +372,8 @@
           started = false;
           return;
         }
-        var x = padding + (sample.distance / maxDistance) * plotWidth;
-        var y =
-          padding +
-          plotHeight -
-          ((sample.elevation - minElevation) / (maxElevation - minElevation)) * plotHeight;
+        var x = xFor(sample.distance);
+        var y = yFor(sample.elevation);
         pathParts.push((started ? "L" : "M") + x.toFixed(1) + " " + y.toFixed(1));
         started = true;
       });
@@ -286,23 +383,17 @@
     if (pathParts.length < 2) {
       return null;
     }
-    var namespace = "http://www.w3.org/2000/svg";
-    var svg = document.createElementNS(namespace, "svg");
-    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
-    svg.setAttribute("preserveAspectRatio", "none");
-    svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "Elevation profile; click to locate on the map");
-    svg.setAttribute("class", "profile-svg");
-    var path = document.createElementNS(namespace, "path");
-    path.setAttribute("d", pathParts.join(" "));
-    path.setAttribute("fill", "none");
-    path.setAttribute("stroke", "#254c9b");
-    path.setAttribute("stroke-width", "2");
-    path.setAttribute("vector-effect", "non-scaling-stroke");
+    var path = svgElement(namespace, "path", {
+      d: pathParts.join(" "),
+      fill: "none",
+      stroke: "#254c9b",
+      "stroke-width": "2",
+      "vector-effect": "non-scaling-stroke",
+    });
     svg.appendChild(path);
     svg._profileWidth = width;
     svg._profilePoints = points;
-    svg._profileMeta = { padding: padding, plotWidth: plotWidth, maxDistance: maxDistance };
+    svg._profileMeta = { left: margin.left, plotWidth: plotWidth, maxDistance: maxDistance };
     svg.addEventListener("click", function (event) {
       locateProfilePoint(svg, event);
     });

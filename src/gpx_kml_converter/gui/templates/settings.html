@@ -13,6 +13,15 @@
   {% if indexed %}
   <p class="notice">Indexing finished: {{ indexed }} file(s) indexed.</p>
   {% endif %}
+  {% if reindexed %}
+  <p class="notice">Force re-index finished: {{ reindexed }} file(s) re-parsed.</p>
+  {% endif %}
+  {% if enriched %}
+  <p class="notice">Elevation fetch finished: {{ enriched }} artifact(s) filled.</p>
+  {% endif %}
+  {% if enrich_error %}
+  <p class="error">Elevation data source is unavailable; missing elevation was not fetched.</p>
+  {% endif %}
 
   <form method="post" action="/settings" class="settings-form">
     <fieldset>
@@ -91,6 +100,22 @@
 
   <form method="post" action="/settings/index" class="settings-actions">
     <button class="button" type="submit">Index configured directories now</button>
+  </form>
+
+  <form method="post" action="/settings/reindex" class="settings-actions">
+    <button class="button" type="submit">Force re-index (re-parse all files)</button>
+    <span class="muted">
+      Re-parses every file even when unchanged, so source elevation added after the
+      first index is picked up.
+    </span>
+  </form>
+
+  <form method="post" action="/settings/enrich" class="settings-actions">
+    <button class="button" type="submit">Fetch missing elevation</button>
+    <span class="muted">
+      Fetches and stores elevation for all curated artifacts that lack it; artifacts
+      that already have elevation are left untouched.
+    </span>
   </form>
 </section>
 {% endblock %}
