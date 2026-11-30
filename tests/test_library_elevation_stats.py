@@ -2,6 +2,7 @@
 
 import unittest
 
+from gpx_kml_converter.geo.geojson import geometry_to_geojson, make_linestring
 from gpx_kml_converter.library.elevation_stats import (
     ElevationStats,
     merge_stats,
@@ -93,6 +94,40 @@ class TestElevationStats(unittest.TestCase):
 
     def test_merge_of_empty_is_unavailable(self):
         self.assertFalse(merge_stats([ElevationStats(), ElevationStats()]).available)
+
+    def test_smoothing_reduces_noise_in_gain_and_loss(self):
+        # A steady 500 m descent with strong per-sample oscillation: raw gain/loss
+        # are dominated by noise, the smoothed values should reflect the real trend.
+        count = 40
+        coordinates = []
+        for index in range(count):
+            elevation = 600.0 - (500.0 * index / (count - 1)) + (20.0 if index % 2 else -20.0)
+            coordinates.append((47.0 + index * 0.001, 8.0 + index * 0.001, elevation))
+        geometry_json = geometry_to_geojson(make_linestring(coordinates))
+
+        raw_gain = raw_loss = 0.0
+        previous = None
+        raw_elevations = [elevation for _, _, elevation in coordinates]
+        for elevation in raw_elevations:
+            if previous is not None:
+                delta = elevation - previous
+                if delta > 0:
+                    raw_gain += delta
+                elif delta < 0:
+                    raw_loss -= delta
+            previous = elevation
+
+        stats = stats_from_geometry_json(geometry_json)
+        self.assertTrue(stats.available)
+        # Smoothing removes most of the noise-driven gain/loss.
+        self.assertLess(stats.gain_m, raw_gain * 0.5)
+        self.assertLess(stats.loss_m, raw_loss * 0.5)
+        # The net change still reflects the real ~500 m descent (edge clamping of
+        # the moving average introduces a small deviation).
+        self.assertAlmostEqual(stats.gain_m - stats.loss_m, -500.0, delta=150.0)
+        # Min/max stay on the raw samples (true extremes).
+        self.assertAlmostEqual(stats.min_m, min(raw_elevations), delta=1e-6)
+        self.assertAlmostEqual(stats.max_m, max(raw_elevations), delta=1e-6)
 
 
 class TestElevationProfile(unittest.TestCase):

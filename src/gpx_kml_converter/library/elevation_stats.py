@@ -13,6 +13,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+#: Default centered moving-average window (in samples) applied to elevation
+#: before gain/loss are accumulated. Noise in GPS/SRTM elevation is largely
+#: per-sample jitter, so averaging over a fixed number of samples suppresses it
+#: regardless of the physical point spacing. The window is deliberately odd so
+#: the average stays centered on each sample.
+SMOOTH_WINDOW = 15
+
 
 #: Elevation statistics for a selection or a single line artifact.
 #:
@@ -103,15 +110,65 @@ def _coordinate_elevation(coordinate: tuple) -> float | None:
     return None
 
 
+def _smooth(values: list[float | None], window: int = SMOOTH_WINDOW) -> list[float | None]:
+    """Return a centered moving average of ``values`` (``None`` gaps preserved).
+
+    A fixed sample count is used rather than a physical distance because the
+    noise being removed is per-sample jitter: averaging ``window`` neighbours
+    suppresses it no matter how densely or sparsely the track was sampled. The
+    window is clamped at the ends so the series length is unchanged, which keeps
+    distances and click-to-locate positions intact.
+    """
+    if window <= 1 or len(values) < window:
+        # Too few samples to average a full window without flattening the series.
+        return list(values)
+    half = window // 2
+    count = len(values)
+    smoothed: list[float | None] = []
+    for index in range(count):
+        low = max(0, index - half)
+        high = min(count, index + half + 1)
+        window_values = [value for value in values[low:high] if value is not None]
+        if window_values:
+            smoothed.append(sum(window_values) / len(window_values))
+        else:
+            smoothed.append(None)
+    return smoothed
+
+
 def stats_from_geometry(geometry) -> ElevationStats:
-    """Compute elevation statistics from a shapely line geometry."""
+    """Compute elevation statistics from a shapely line geometry.
+
+    Elevation is smoothed with a centered moving average (see :data:`SMOOTH_WINDOW`)
+    before gain/loss are accumulated so that per-sample noise does not inflate the
+    totals. The reported minimum/maximum still come from the raw samples so the
+    range reflects the true extremes.
+    """
     accumulator = _Accumulator()
+    raw_minimum: float | None = None
+    raw_maximum: float | None = None
     for segment in _iter_segments(geometry):
         # Reset the chain at each segment boundary so gaps are not bridged.
         accumulator.previous = None
-        for coordinate in segment:
-            accumulator.add(_coordinate_elevation(coordinate))
-    return accumulator.finalize()
+        elevations = [_coordinate_elevation(coordinate) for coordinate in segment]
+        for value in elevations:
+            if value is None:
+                continue
+            raw_minimum = value if raw_minimum is None else min(raw_minimum, value)
+            raw_maximum = value if raw_maximum is None else max(raw_maximum, value)
+        for elevation in _smooth(elevations):
+            accumulator.add(elevation)
+    stats = accumulator.finalize()
+    if stats.available:
+        return ElevationStats(
+            available=True,
+            gain_m=stats.gain_m,
+            loss_m=stats.loss_m,
+            min_m=raw_minimum,
+            max_m=raw_maximum,
+            points_with_elevation=stats.points_with_elevation,
+        )
+    return stats
 
 
 def merge_stats(stats: list[ElevationStats]) -> ElevationStats:
@@ -167,16 +224,19 @@ def profile_from_geometry_json(geometry_json: str | None) -> list[dict]:
 
     segments: list[dict] = []
     for coordinates in _iter_segments(geometry):
+        # Smooth the elevation series for display; distance and position stay on
+        # the raw samples so click-to-locate remains accurate.
+        elevations = _smooth([_coordinate_elevation(coordinate) for coordinate in coordinates])
         samples: list[dict] = []
         cumulative = 0.0
         previous: tuple | None = None
-        for coordinate in coordinates:
+        for index, coordinate in enumerate(coordinates):
             if previous is not None:
                 cumulative += _planar_distance(previous, coordinate)
             samples.append(
                 {
                     "distance": cumulative,
-                    "elevation": _coordinate_elevation(coordinate),
+                    "elevation": elevations[index],
                     # Keep the geographic position so the view can locate a
                     # clicked profile point on the map.
                     "lat": coordinate[1],

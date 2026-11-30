@@ -153,6 +153,26 @@ class TestWebSmoke(unittest.TestCase):
                 self.assertEqual(page.locator('[data-count="track"]').inner_text(), "3")
                 self.assertFalse(page.locator("[data-export-submit]").is_disabled())
 
+                # The details sidebar sits to the left of the map and renders the
+                # selection stats as compact single-line rows (label and value on
+                # one line), not large tiles.
+                layout = page.evaluate(
+                    """() => {
+                      const side = document.querySelector('.map-sidebar').getBoundingClientRect();
+                      const map = document.getElementById('map').getBoundingClientRect();
+                      const stat = document.querySelector('.map-sidebar .stat');
+                      const dt = stat.querySelector('dt').getBoundingClientRect();
+                      const dd = stat.querySelector('dd').getBoundingClientRect();
+                      return {
+                        sideLeft: side.left,
+                        mapLeft: map.left,
+                        sameRow: Math.abs(dd.top - dt.top) < 12,
+                      };
+                    }"""
+                )
+                self.assertLess(layout["sideLeft"], layout["mapLeft"])
+                self.assertTrue(layout["sameRow"])
+
                 page.reload(wait_until="domcontentloaded")
                 page.wait_for_selector("#map canvas", timeout=15000)
                 page.wait_for_function(

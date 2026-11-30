@@ -345,7 +345,7 @@ table.data td.wrap {
 /* Map layout */
 .map-layout {
   display: grid;
-  grid-template-columns: 1fr 320px;
+  grid-template-columns: 320px 1fr;
   gap: var(--gap);
   align-items: start;
 }
@@ -360,6 +360,8 @@ table.data td.wrap {
   flex-direction: column;
   gap: var(--gap);
   min-width: 0;
+  /* Keep the map on the right, details sidebar on the left. */
+  grid-column: 2;
 }
 
 .elevation-panel {
@@ -461,16 +463,48 @@ table.data td.wrap {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
+  /* Left column on wide screens. */
+  grid-column: 1;
 }
 
-.selection-summary {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
+/* Compact, single-line info list in the sidebar (no large tiles). */
+.map-sidebar .selection-summary {
+  display: block;
+  margin: 0;
+}
+
+.map-sidebar .selection-summary .stat {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
   gap: 0.5rem;
+  padding: 0.25rem 0;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
 }
 
-.selection-summary .stat dd {
-  font-size: 1.3rem;
+.map-sidebar .selection-summary .stat:last-child {
+  border-bottom: none;
+}
+
+.map-sidebar .selection-summary .stat dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.map-sidebar .selection-summary .stat dd {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.map-sidebar .elevation-actions {
+  margin-top: 0.6rem;
 }
 
 .elevation-actions {
@@ -588,6 +622,17 @@ table.data td.wrap {
 @media (max-width: 900px) {
   .map-layout {
     grid-template-columns: 1fr;
+  }
+
+  /* Stack map first, then the details sidebar, on narrow screens. */
+  .map-main {
+    grid-column: 1;
+    order: 1;
+  }
+
+  .map-sidebar {
+    grid-column: 1;
+    order: 2;
   }
 
   .map-region-toolbar {
