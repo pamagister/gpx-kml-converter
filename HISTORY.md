@@ -4,6 +4,198 @@ Changelog
 
 (unreleased)
 ------------
+- Feat(gui): prune uncurated data, per-root remove, pager select-all,
+  length/size columns Refs #38. [Paul Magister]
+- Feat(gui): header export dialog, full-width library, wider map,
+  compact rows Refs #37. [Paul Magister]
+- Feat(gui): scrollable left details rail and right export tool sidebar
+  Refs #36. [Paul Magister]
+- Feat(gui): smooth elevation gain/loss and compact left details sidebar
+  Refs #35. [Paul Magister]
+- Feat(gui): add force re-index and enrich-all to settings, grid
+  elevation profile Refs #34. [Paul Magister]
+- Feat(library): add expandable archive contents view Refs #33. [Paul
+  Magister]
+- Feat(gui): move elevation profile below map and single-select tracks
+  Refs #32. [Paul Magister]
+- Feat(elevation): preserve source elevation and add on-demand
+  enrichment Refs #31. [Paul Magister]
+- Test+docs: harden selection workflow coverage and docs Refs #25. [Paul
+  Magister]
+- Test(export): cover mixed-kind and source-integrity for selected
+  export Refs #26. [Paul Magister]
+- Feat(gui): add selection elevation metrics and profile view Refs #29.
+  [Paul Magister]
+- Unversion plan.md. [Paul Magister]
+- Feat(library): select files folders and filtered results Refs #28.
+  [Copilot, Paul Magister]
+- Feat(map): add additive selection and selection export Refs #30 #26.
+  [Copilot, Paul Magister]
+- Feat(selection): add fresh selection schema and region APIs Refs #27.
+  [Copilot, Paul Magister]
+- Feat(gui): nature-inspired light theme and selectable map style Refs
+  #24. [Paul Magister]
+
+  Restyle the web UI with a nature-inspired light palette and make the map
+  rendering style configurable. A new persisted map_style setting selects among
+  the OpenFreeMap styles (liberty, bright, positron, fiord, dark), defaulting to
+  the bright liberty style instead of dark. The Settings page exposes the
+  selector and map overlays use colors suited to a light basemap.
+- Rework AGENTS.md. [Paul Magister]
+- Correct zip files. [Paul Magister]
+- Feat(settings): curated source roots, per-path archives and default
+  export quality Refs #23. [Paul Magister]
+
+  - settings: add SourceRoot model plus source_roots and export_tolerance
+    preferences (persisted in preferences.json)
+  - library: index_source_roots groups curated roots by their archive flag so
+    .zip/.kmz are included by default and can be opted out per path
+  - cli: 'index' paths are now optional and default to the configured roots
+  - gui: compact Settings page to add/remove directories, toggle archives,
+    set the default export tolerance and index configured roots; map export
+    form pre-fills the configured tolerance
+  - tests: settings round-trip, curated per-path archives, index without paths,
+    settings page GET/POST and index action
+  - docs: document the Settings page and the optional index paths
+- Chore(idea): fix run configs for the web UI and typer CLI entry point.
+  [Paul Magister]
+
+  - module_gui: run gpx_kml_converter (no args) to start the web UI\n- module_cli: run gpx_kml_converter with 'index examples'\n- remove config_generate (config-cli-gui module removed in Phase 5)
+- Docs: record Phase 5 performance validation and close plan Refs #22.
+  [Paul Magister]
+
+  - Phase 5 marked complete with measured metrics (index 56.6 s, incremental
+    0.06 s, browse 1.3 ms, viewport region 10.4 ms, read-only unchanged)
+  - handoff updated: all phases complete, legacy stack removal and PyInstaller
+    decisions recorded
+- Build+docs: rework PyInstaller for the web app and refresh docs Refs
+  #22. [Paul Magister]
+
+  - Makefile: bundle the FastAPI web app via launcher.py, collect the package
+    and uvicorn submodules, add templates/static as data; drop config.yaml and
+    the legacy tkinter/matplotlib/geopandas options; per-OS add-data separator
+  - .gitignore: ignore the PyInstaller release/ directory
+  - docs: rewrite index, web UI and CLI guides for the local-first web app;
+    remove tkinter screenshots and config.md; fix install instructions
+  - syncdocs: drop the removed config-cli-gui doc generator
+  - verified: frozen binary serves /health and /library (200) and CLI --help
+- Refactor: remove tkinter GUI and config-cli-gui stack Refs #22. [Paul
+  Magister]
+
+  - delete legacy tkinter GUI (gui/gui.py, gui/artifacts.py, core/gpx_plotter.py)
+  - delete config-cli-gui integration (config/config.py, core/logging.py) and
+    the old argparse CLI (cli/cli.py, cli/__main__.py) plus legacy entry points
+    (src/main.py, src/firewall_handler.py)
+  - drop unused deps (config-cli-gui, ttkbootstrap, matplotlib, geopandas);
+    keep jinja2/python-multipart and starlette/pydantic via deptry ignores
+  - core/gpx_file.py: drop config-based logging import and unused stub
+  - tests: remove tkinter/CLI suites, repair test_gpx to use core.base + stdlib logger
+  - make lint/test green (94 passed); deptry clean
+- Feat(export): region GPX/POI export and SRTM elevation Refs #21. [Paul
+  Magister]
+
+  - export service: build combined (default) or split (tracks + POIs) GPX from a
+    region, simplify by tolerance, skip exact-duplicate files by default
+  - web: export panel on the map page, POST /api/export and guarded download
+  - elevation batch: fill missing waypoint ele and 3D track/route geometry (z),
+    idempotent; SRTM provider with progress
+  - CLI: export (region or whole library) and elevate commands
+  - tests: export composition/tolerance/dedup/re-import, elevation persistence
+    (mocked provider), CLI dispatch, web export + download
+  - plan: Phase 4 complete with measured metrics and handoff update
+- Feat(web): region draw and server region selection Refs #20. [Paul
+  Magister]
+
+  - map.js: rectangle + polygon draw tools, POST /api/region, highlight and
+    summarise the selected artifacts, clear resets to full library; offline-safe
+  - /api/region endpoint (bbox or polygon) returning counts + FeatureCollection
+  - spatial.region_feature_collection extracted for reuse by map + region routes
+  - tests: region bbox/disjoint/empty and Playwright smoke (skipped w/o browsers)
+  - plan: Phase 3 complete with measured metrics and handoff update
+- Feat(web): MapLibre map page with GeoJSON overlays Refs #20. [Paul
+  Magister]
+
+  - vendor maplibre-gl (local-first) and add map.js: online OpenFreeMap dark
+    vector tiles, offline dark-canvas fallback, track/route lines + waypoint points,
+    click-to-select highlight, fit-to-data, selection counts
+  - /map page and /api/map/features FeatureCollection endpoint (simplified for display)
+  - spatial.library_bounds helper for whole-library extent
+  - tests: map page shell, empty + populated features, library_bounds
+- Feat(web): library browser with search, filter and pagination Refs
+  #20. [Paul Magister]
+
+  - library/catalog: read-only file queries with text/status/extension filters,
+    pagination and exact-duplicate flags
+  - /library page with stat tiles and htmx-filtered file table partial (/library/files)
+  - badges for parse status, type and duplicates; bbox column; pager
+  - tests: catalog queries and web page/partial rendering
+- Feat(web): dark design system, base nav and map link Refs #20. [Paul
+  Magister]
+
+  - port reference dark tokens; add table, badge, form, pager and map-layout styles
+  - base template nav now links Library and Map
+  - mark P3-W01 complete in plan
+- Docs(plan): record Phase 2 completion and measured metrics Refs #19.
+  [Paul Magister]
+
+  - mark P2-W01..W05 and Phase 2 complete\n- record real-collection acceptance metrics (44.2s index, 0.05s re-scan, read-only verified)\n- document archives opt-in decision and loader hardening; update handoff block
+- Feat(cli): index command with incremental scan and opt-in archives
+  Refs #19. [Paul Magister]
+
+  - typer 'index' command: scan/index source roots, --incremental/--no-incremental,\n  --include-archives/--no-include-archives (archives opt-in for speed)\n- wires LibraryIndexer to app settings; prints a concise run summary\n- tests: run() and CLI dispatch
+- Feat(library): scan, index, dedup and spatial queries over SQLite Refs
+  #19. [Paul Magister]
+
+  - geo/: bbox helpers and GeoJSON (de)serialization (shapely, RFC 7946 order)\n- library/scan: recursive read-only discovery; archives (.zip/.kmz) opt-in\n- library/signatures: geometry/name near-duplicate signatures\n- library/indexer: batch scan+parse into SQLite in one transaction, SHA-256 hashing,\n  per-file parse status, incremental re-scan by size+mtime, degenerate-geometry guard\n- library/dedup: exact (SHA-256) and near (signature) duplicate groups, canonical + duplicates\n- library/spatial: bbox/polygon region query (bbox prefilter + shapely) and map FeatureCollection\n- core/file_loader: tolerate non-UTF-8 GPX (ISO-8859-1 fallback) and malformed KML (no abort)\n- tests: geo, indexer, dedup, spatial
+- Feat(web): foundation, SQLite library, FastAPI app and typer CLI Refs
+  #18. [Paul Magister]
+
+  Introduce the new local-first architecture alongside the existing code (additive migration; old tkinter GUI and config-cli-gui are retired in Phase 5 to keep the tree green):
+
+  - appdata.py: platform config/data/cache dirs with env overrides
+  - config/settings.py: Settings dataclass + preferences.json (replaces config-cli-gui)
+  - db/schema.py: SQLite library schema, forward-only migrations, WorkspaceDatabase
+  - gui/: FastAPI app factory, templating, dark base/library templates, static assets, /health, /shutdown, / redirect
+  - cli/: typer app with gui + doctor commands; launcher.py (no args -> web UI, args -> CLI)
+  - pyproject: add fastapi/uvicorn/jinja2/python-multipart/typer (+ dev playwright/httpx2), new entry points, package-data
+  - tests: db, settings and web-app boot coverage
+- Remove old plan.md. [Paul Magister]
+- Add some more example gpx files. [Paul Magister]
+- Chore: remove mirrored opencode skills from local .agents/skills.
+  [Paul Magister]
+
+  Remove git-workflow, mission-planning, workflow-autopilot and
+  workflow-standard from .agents/skills/ as they are now provided
+  centrally in the global Opencode skills directory. Existing uncommitted
+  changes (.github/workflows/main.yml, GPX-Dateien, .idea/) are not part
+  of this commit.
+
+  Refs #15
+- Merge pull request #14 from pamagister/ci/linux-opt-in. [Paul
+  Magister]
+
+  Ci/linux opt in
+- Ci(gpx-kml-converter): clarify required Linux check in main workflow.
+  [Paul Magister]
+
+  Refs #13
+- Ci(gpx-kml-converter): Linux always-on, Win/macOS opt-in via --all.
+  [Paul Magister]
+
+  - flags job detects --all opt-in from commit subject / PR title / input
+  - Linux test job (make test) always runs
+  - Windows/macOS test jobs only run with build_all=true
+  - Release DAG: quality gate blocks release/PyPI; build-linux always,
+    build-windows/build-macos only opt-in
+  - Separate build-*-yml workflows consolidated into release.yml
+  - setup-environment uses cached setup-uv@v10.3.3
+
+  Refs #13
+
+
+1.2.1 (2026-11-10)
+------------------
+- Docs: Update HISTORY.md for release 1.2.1. [Paul Magister]
 - Ci(gpx-kml-converter): clarify required Linux check in main workflow.
   [Paul Magister]
 
