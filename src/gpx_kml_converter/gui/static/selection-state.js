@@ -128,6 +128,14 @@
     return write(state);
   }
 
+  function only(item) {
+    var normalized = normalize({ items: [item] }).items[0];
+    if (!normalized) {
+      return write({ items: [], focus: null });
+    }
+    return write({ items: [normalized], focus: normalized });
+  }
+
   function clear() {
     return write({ items: [], focus: null });
   }
@@ -140,6 +148,7 @@
     removeMany: removeMany,
     toggle: toggle,
     focus: focus,
+    only: only,
     clear: clear,
   };
 })();

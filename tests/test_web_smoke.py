@@ -178,6 +178,12 @@ class TestWebSmoke(unittest.TestCase):
                 # The first selected track is focused automatically; the profile
                 # SVG appears once its elevation data loads.
                 page.wait_for_selector("#elevation-profile svg", timeout=15000)
+                # Clicking the profile locates the point on the map without errors.
+                profile_box = page.locator("#elevation-profile svg").bounding_box()
+                page.mouse.click(
+                    profile_box["x"] + profile_box["width"] / 2,
+                    profile_box["y"] + profile_box["height"] / 2,
+                )
 
                 # Save the current rectangle as a named region.
                 page.locator('[data-draw="rectangle"]').click()

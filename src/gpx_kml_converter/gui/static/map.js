@@ -62,6 +62,8 @@
   var profileHint = document.querySelector("[data-profile-hint]");
   var profileRequestToken = 0;
   var lastElevationKey = null;
+  var lastProfilePayload = null;
+  var profileMarker = null;
   var enrichScope = document.getElementById("enrich-scope");
   var enrichButton = document.querySelector("[data-enrich-elevation]");
   var enrichHint = document.querySelector("[data-enrich-hint]");
@@ -177,6 +179,7 @@
   }
 
   function renderProfile(payload) {
+    lastProfilePayload = payload;
     if (!profileContainer) {
       return;
     }
@@ -185,7 +188,7 @@
     var hasElevation = payload.elevation && payload.elevation.available;
     if (!hasElevation || !segments.length) {
       var empty = document.createElement("p");
-      empty.className = "muted";
+      empty.className = "profile-empty muted";
       empty.textContent = "No elevation data for this artifact.";
       profileContainer.appendChild(empty);
       return;
@@ -195,16 +198,48 @@
       profileContainer.appendChild(svg);
     } else {
       var empty = document.createElement("p");
-      empty.className = "muted";
+      empty.className = "profile-empty muted";
       empty.textContent = "Elevation data is insufficient to draw a profile.";
       profileContainer.appendChild(empty);
     }
   }
 
+  function locateProfilePoint(svg, event) {
+    if (!mapLoaded || !svg._profilePoints || !svg._profilePoints.length) {
+      return;
+    }
+    var meta = svg._profileMeta;
+    var rect = svg.getBoundingClientRect();
+    if (!rect.width) {
+      return;
+    }
+    var x = ((event.clientX - rect.left) / rect.width) * svg._profileWidth;
+    var distance = ((x - meta.padding) / meta.plotWidth) * meta.maxDistance;
+    var best = null;
+    var bestDelta = Infinity;
+    svg._profilePoints.forEach(function (sample) {
+      var delta = Math.abs(sample.distance - distance);
+      if (delta < bestDelta) {
+        bestDelta = delta;
+        best = sample;
+      }
+    });
+    if (!best || best.lat === null || best.lon === null) {
+      return;
+    }
+    if (profileMarker) {
+      profileMarker.remove();
+    }
+    profileMarker = new maplibregl.Marker({ color: "#254c9b" })
+      .setLngLat([best.lon, best.lat])
+      .addTo(map);
+    map.flyTo({ center: [best.lon, best.lat], zoom: Math.max(map.getZoom(), 12) });
+  }
+
   function buildProfileSvg(segments) {
-    var width = 320;
-    var height = 120;
-    var padding = 12;
+    var width = Math.max(320, profileContainer ? profileContainer.clientWidth : 320);
+    var height = 110;
+    var padding = 10;
     var points = [];
     segments.forEach(function (segment) {
       (segment.samples || []).forEach(function (sample) {
@@ -254,15 +289,23 @@
     var namespace = "http://www.w3.org/2000/svg";
     var svg = document.createElementNS(namespace, "svg");
     svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+    svg.setAttribute("preserveAspectRatio", "none");
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "Elevation profile");
+    svg.setAttribute("aria-label", "Elevation profile; click to locate on the map");
     svg.setAttribute("class", "profile-svg");
     var path = document.createElementNS(namespace, "path");
     path.setAttribute("d", pathParts.join(" "));
     path.setAttribute("fill", "none");
     path.setAttribute("stroke", "#254c9b");
     path.setAttribute("stroke-width", "2");
+    path.setAttribute("vector-effect", "non-scaling-stroke");
     svg.appendChild(path);
+    svg._profileWidth = width;
+    svg._profilePoints = points;
+    svg._profileMeta = { padding: padding, plotWidth: plotWidth, maxDistance: maxDistance };
+    svg.addEventListener("click", function (event) {
+      locateProfilePoint(svg, event);
+    });
     return svg;
   }
 
@@ -466,7 +509,7 @@
       setHint("Click and drag to add all artifacts intersecting the rectangle.");
     } else {
       map.getCanvas().style.cursor = "";
-      setHint("Draw a rectangle to add artifacts; click individual features to toggle them.");
+      setHint("Draw a rectangle to add artifacts; click a feature to select only it.");
       renderRegions();
     }
     document.querySelectorAll("[data-draw]").forEach(function (button) {
@@ -935,7 +978,9 @@
         }
         var props = event.features[0].properties || {};
         if (props.kind && props.id) {
-          selection.toggle({ kind: props.kind, id: Number(props.id) });
+          // A map click focuses a single artifact: the previously selected
+          // track is deselected. Rectangle selection stays additive.
+          selection.only({ kind: props.kind, id: Number(props.id) });
         }
       });
       map.on("mouseenter", layerId, function () {
@@ -1009,7 +1054,7 @@
       type: "line",
       source: "artifacts",
       filter: lineGeometry,
-      paint: { "line-color": "#2f7d4f", "line-width": 1.6, "line-opacity": 0.9 },
+      paint: { "line-color": "#2f7d4f", "line-width": 2.4, "line-opacity": 0.9 },
     });
     map.addLayer({
       id: "waypoints-points",
@@ -1082,6 +1127,11 @@
     installExportControls();
     installElevationControls();
     updateEnrichButton(selection.get());
+    window.addEventListener("resize", function () {
+      if (lastProfilePayload) {
+        renderProfile(lastProfilePayload);
+      }
+    });
     window.addEventListener(selection.changeEvent, function (event) {
       renderSelection(event.detail);
     });

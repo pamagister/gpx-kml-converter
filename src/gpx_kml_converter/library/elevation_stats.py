@@ -149,11 +149,12 @@ def stats_from_geometry_json(geometry_json: str | None) -> ElevationStats:
 def profile_from_geometry_json(geometry_json: str | None) -> list[dict]:
     """Return per-segment profile samples for lightweight SVG rendering.
 
-    Each segment is a list of ``{"distance": meters, "elevation": meters}``
-    samples. Distance is measured cumulatively within a segment using the
-    stored point spacing so segment gaps are never connected. Points without
-    elevation are kept with ``elevation`` set to ``None`` so the view can show
-    gaps instead of inventing values.
+    Each segment is a list of ``{"distance": meters, "elevation": meters,
+    "lat": degrees, "lon": degrees}`` samples. Distance is measured cumulatively
+    within a segment using the stored point spacing so segment gaps are never
+    connected. Points without elevation are kept with ``elevation`` set to
+    ``None`` so the view can show gaps instead of inventing values. The
+    ``lat``/``lon`` fields let the view locate a clicked sample on the map.
     """
     if not geometry_json:
         return []
@@ -176,6 +177,10 @@ def profile_from_geometry_json(geometry_json: str | None) -> list[dict]:
                 {
                     "distance": cumulative,
                     "elevation": _coordinate_elevation(coordinate),
+                    # Keep the geographic position so the view can locate a
+                    # clicked profile point on the map.
+                    "lat": coordinate[1],
+                    "lon": coordinate[0],
                 }
             )
             previous = coordinate

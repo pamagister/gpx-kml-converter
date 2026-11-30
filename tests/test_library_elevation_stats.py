@@ -120,6 +120,16 @@ class TestElevationProfile(unittest.TestCase):
         self.assertIsNone(segments[0]["samples"][0]["elevation"])
         self.assertIsNone(segments[0]["samples"][1]["elevation"])
 
+    def test_profile_samples_carry_lat_lon_for_locating(self):
+        segments = profile_from_geometry_json(
+            '{"type":"LineString","coordinates":[[8,47,100],[8.1,47.1,200]]}'
+        )
+        # GeoJSON is [lon, lat, elevation]; samples expose lat/lon for the map.
+        self.assertEqual(segments[0]["samples"][0]["lat"], 47.0)
+        self.assertEqual(segments[0]["samples"][0]["lon"], 8.0)
+        self.assertEqual(segments[0]["samples"][1]["lat"], 47.1)
+        self.assertEqual(segments[0]["samples"][1]["lon"], 8.1)
+
 
 if __name__ == "__main__":
     unittest.main()

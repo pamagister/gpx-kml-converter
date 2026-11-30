@@ -355,6 +355,17 @@ table.data td.wrap {
   min-width: 0;
 }
 
+.map-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.elevation-panel {
+  padding: 0.6rem 0.75rem;
+}
+
 #map {
   position: relative;
   height: 70vh;
@@ -483,13 +494,20 @@ table.data td.wrap {
 }
 
 .elevation-profile {
-  margin-top: 0.75rem;
+  margin-top: 0;
 }
 
 .elevation-profile .profile-svg {
   width: 100%;
-  height: auto;
+  height: 110px;
   display: block;
+  cursor: crosshair;
+}
+
+.elevation-profile .profile-empty {
+  margin: 0;
+  padding: 0.4rem 0;
+  font-size: 0.9rem;
 }
 
 .map-toolbar {

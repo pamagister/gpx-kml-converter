@@ -10,6 +10,7 @@
   </p>
   <div class="map-layout" data-tolerance="{{ default_tolerance }}"
        data-map-style="{{ map_style }}">
+    <div class="map-main">
     <div class="map-canvas">
       <div id="map" aria-label="Map of indexed tracks, routes and waypoints"></div>
       <div class="map-region-toolbar" role="group" aria-label="Map selection tools">
@@ -33,8 +34,14 @@
         <button class="button ghost" type="button" data-draw="clear">Clear</button>
       </div>
       <p class="map-selection-hint muted" data-draw-hint>
-        Draw a rectangle to add artifacts; click individual features to toggle them.
+        Draw a rectangle to add artifacts; click a feature to select only it.
       </p>
+    </div>
+    <div class="panel elevation-panel">
+      <div id="elevation-profile" class="elevation-profile" aria-live="polite">
+        <p class="muted" data-profile-hint>Focus a track or route to view its elevation profile.</p>
+      </div>
+    </div>
     </div>
     <aside class="map-sidebar">
       <div class="panel">
@@ -63,9 +70,6 @@
       <div class="panel">
         <h2>Details</h2>
         <p id="feature-details" class="muted" aria-live="polite">No artifact focused.</p>
-        <div id="elevation-profile" class="elevation-profile" aria-live="polite">
-          <p class="muted" data-profile-hint>Focus a track or route to view its elevation profile.</p>
-        </div>
       </div>
       <div class="panel">
         <h2>Export</h2>
