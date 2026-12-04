@@ -19,8 +19,8 @@
     <nav aria-label="Main navigation">
       <a class="button nav-active" href="/library">Library</a>
       <a class="button" href="/map">Map</a>
+      <a class="button" href="/export">Export</a>
       <a class="button" href="/settings">Settings</a>
-      <button class="button export-button" type="button" data-open-export>Export</button>
     </nav>
     <div class="header-end">
       <p class="save-state" data-save-state>{{ save_state | default("Ready") }}</p>
@@ -32,13 +32,5 @@
   <main id="main">
     {% block content %}{% endblock %}
   </main>
-  <dialog id="export-dialog" class="export-dialog" aria-label="Export selection">
-    <div class="dialog-head">
-      <h2>Export selection</h2>
-      <button class="button ghost small" type="button" data-close-export
-              aria-label="Close export dialog">&times;</button>
-    </div>
-    {% include "partials/export_panel.html" %}
-  </dialog>
 </body>
 </html>

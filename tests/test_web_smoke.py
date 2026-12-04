@@ -109,10 +109,9 @@ class TestWebSmoke(unittest.TestCase):
                 self.assertIn("Library", page.title())
                 self.assertTrue(page.query_selector("table.data"))
 
-                # Export is a header button (right of Settings) that opens a
-                # dialog; the library itself spans the full width with no side
-                # export rail.
-                self.assertTrue(page.query_selector("[data-open-export]"))
+                # Export is a top navigation entry linking to a dedicated page;
+                # the library itself spans the full width with no side export rail.
+                self.assertTrue(page.query_selector('a[href="/export"]'))
                 self.assertFalse(page.query_selector(".tool-sidebar"))
                 lib_width = page.evaluate(
                     "() => document.querySelector('table.data').getBoundingClientRect().width"
@@ -161,7 +160,6 @@ class TestWebSmoke(unittest.TestCase):
                 )
                 self.assertEqual(page.locator('[data-count="total"]').inner_text(), "3")
                 self.assertEqual(page.locator('[data-count="track"]').inner_text(), "3")
-                self.assertFalse(page.locator("[data-export-submit]").is_disabled())
 
                 # The details sidebar sits to the left of the map and renders the
                 # selection stats as compact single-line rows (label and value on
@@ -190,7 +188,6 @@ class TestWebSmoke(unittest.TestCase):
                 )
                 page.locator('[data-draw="clear"]').click()
                 self.assertEqual(page.locator('[data-count="total"]').inner_text(), "0")
-                self.assertTrue(page.locator("[data-export-submit]").is_disabled())
 
                 # Focus a track and verify the elevation profile renders.
                 page.goto(f"{base_url}/library", wait_until="domcontentloaded")
@@ -237,10 +234,11 @@ class TestWebSmoke(unittest.TestCase):
                       .some(option => option.textContent === 'Smoke region')"""
                 )
 
-                # Export the current selection via the header dialog and receive
-                # a download link.
-                page.locator("[data-open-export]").click()
-                page.wait_for_selector("#export-dialog[open]", timeout=5000)
+                # Export the current selection from the dedicated Export page and
+                # receive a download link.
+                page.goto(f"{base_url}/export", wait_until="domcontentloaded")
+                page.wait_for_selector("#file-results table.data")
+                page.wait_for_function("!document.querySelector('[data-export-submit]').disabled")
                 page.locator("[data-export-submit]").click()
                 page.wait_for_selector("[data-export-results] a", timeout=15000)
             finally:

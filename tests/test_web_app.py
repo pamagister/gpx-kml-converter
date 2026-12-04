@@ -683,7 +683,7 @@ class TestWebApp(unittest.TestCase):
             self.assertEqual(response.status_code, 303)
             self.assertIn("enrich_error=1", response.headers["location"])
 
-    def test_map_page_uses_configured_default_export_tolerance(self):
+    def test_export_page_uses_configured_default_export_tolerance(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             settings = Settings(
                 data_dir=Path(temp_dir),
@@ -692,9 +692,23 @@ class TestWebApp(unittest.TestCase):
                 export_tolerance=0.0012,
             )
             with TestClient(create_app(settings)) as client:
-                response = client.get("/map")
+                response = client.get("/export")
             self.assertEqual(response.status_code, 200)
             self.assertIn('value="0.0012"', response.text)
+
+    def test_export_page_renders_settings_and_file_list(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._seed_client(temp_dir) as client:
+                response = client.get("/export")
+            self.assertEqual(response.status_code, 200)
+            body = response.text
+            self.assertIn("Export settings", body)
+            self.assertIn('id="export-form"', body)
+            self.assertIn('id="file-results"', body)
+            self.assertIn("ridge.gpx", body)
+            # Export is a navigation entry, not a modal dialog.
+            self.assertIn('href="/export"', body)
+            self.assertNotIn("export-dialog", body)
 
     def test_map_page_applies_configured_map_style(self):
         with tempfile.TemporaryDirectory() as temp_dir:

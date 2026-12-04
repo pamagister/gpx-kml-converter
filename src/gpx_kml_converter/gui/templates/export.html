@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="panel">
+  <h1>Export</h1>
+  <p class="muted">
+    Select the files to export from your library, adjust the export settings, then
+    export the current selection. Original files stay in place and are never modified.
+  </p>
+</section>
+
+<div class="export-layout">
+  <section class="panel export-list">
+    <div class="library-selection-toolbar">
+      <p class="selection-summary" data-library-selection-summary aria-live="polite">
+        No artifacts selected.
+      </p>
+      <div class="toolbar">
+        <button class="button" type="button" data-select-matching>Select all matching files</button>
+        <button class="button ghost" type="button" data-clear-selection>Clear selection</button>
+      </div>
+    </div>
+    <p class="muted" data-library-selection-status role="status"></p>
+    <form class="toolbar"
+          hx-get="/library/files"
+          hx-target="#file-results"
+          hx-trigger="submit, change, keyup changed delay:300ms from:input[name='q']"
+          hx-include="this">
+      <div class="field" style="flex: 1 1 18rem;">
+        <label for="q">Search</label>
+        <input id="q" type="search" name="q" value="{{ filter.query }}"
+               placeholder="filename or path" autocomplete="off">
+      </div>
+      <div class="field">
+        <label for="parse_status">Status</label>
+        <select id="parse_status" name="parse_status">
+          <option value="">Any</option>
+          {% for status in parse_statuses %}
+          <option value="{{ status }}" {% if status == filter.parse_status %}selected{% endif %}>{{ status }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="ext">Type</label>
+        <select id="ext" name="ext">
+          <option value="">Any</option>
+          {% for extension in extensions %}
+          <option value="{{ extension }}" {% if extension == filter.ext %}selected{% endif %}>{{ extension }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="button" type="submit">Filter</button>
+    </form>
+
+    <div id="file-results">
+      {% include "library_files.html" %}
+    </div>
+  </section>
+
+  <aside class="panel export-settings">
+    <h2>Export settings</h2>
+    {% include "partials/export_panel.html" %}
+  </aside>
+</div>
+<script src="/static/library.js" defer></script>
+{% endblock %}
