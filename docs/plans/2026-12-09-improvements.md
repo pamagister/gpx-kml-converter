@@ -72,13 +72,13 @@ Raise the five highest-impact improvements identified in the 2026-12-09 analysis
 
 **Phase gate:** pytest + lint green.
 
-## Phase 3: Map selection UX `[ ]`
+## Phase 3: Map selection UX `[x]`
 
 **Objective:** Map clicks refine the selection instead of wiping it; lost map context is one click away.
 
-- [ ] P3-W01: Map click on a track/route/waypoint layer calls `selection.toggle(...)` instead of `selection.only(...)`; update the inline comment. Rectangle selection behavior unchanged.
-- [ ] P3-W02: Add a "Zoom to selection" button in `map.html` toolbar wired in `map.js` to `fitBounds` over the currently selected features (falls back to all features when nothing is selected).
-- [ ] P3-W03: Tests: template contains the button hook; `map.js` contains toggle + zoom wiring (string assertions); existing selection-state behavior untouched.
+- [x] P3-W01: Map click on a track/route/waypoint layer calls `selection.toggle(...)` instead of `selection.only(...)`; update the inline comment. Rectangle selection behavior unchanged.
+- [x] P3-W02: Add a "Zoom to selection" button in `map.html` toolbar wired in `map.js` to `fitBounds` over the currently selected features (falls back to all features when nothing is selected).
+- [x] P3-W03: Tests: template contains the button hook; `map.js` contains toggle + zoom wiring (string assertions); existing selection-state behavior untouched.
 
 **Acceptance criteria**
 
@@ -136,11 +136,11 @@ Raise the five highest-impact improvements identified in the 2026-12-09 analysis
 - **Mode:** autopilot
 - **Plan:** `docs/plans/2026-12-09-improvements.md`
 - **Completed:** analysis + plan (2026-12-09); baseline 166 tests green
-- **Active:** none (Phase 2 code complete, committing)
-- **Next:** P3-W01
-- **Completed log:** 2026-12-09 P1 (schema/spatial/catalog + tests, 170 passed, lint green) Refs #40; 2026-12-09 P2 (library row classes + export hint + CSS + web test, 171 passed, lint green) Refs #41
+- **Active:** none (Phase 3 code complete, committing; push batch P1-P3 next)
+- **Next:** push P1-P3 + CI green, then P4-W01
+- **Completed log:** 2026-12-09 P1 (schema/spatial/catalog + tests, 170 passed, lint green) Refs #40; 2026-12-09 P2 (library row classes + export hint + CSS + web test, 171 passed, lint green) Refs #41; 2026-12-09 P3 (map toggle + zoom-to-selection + web test, 172 passed, lint green) Refs #42
 - **Relevant files:** `src/gpx_kml_converter/db/schema.py`, `library/spatial.py`, `library/catalog.py`, `library/dedup.py`, `gui/static/library.js`, `gui/static/export.js`, `gui/static/map.js`, `gui/routes/settings.py`, `db/schema.py:WorkspaceDatabase`
 - **Decisions:** best-5 = P1 DB indexes/queries, P2 selection visibility, P3 map toggle+zoom, P4 confirm.js+asset guard, P5 background indexing+tx lock. Export-overwrite candidate dropped ( `_unique_path` already prevents it, `export/service.py:159`).
 - **Blockers:** none. Untracked user files (`.idea/`, `.serena/`, `plan.md`, `plan-elevation-map.md`) left untouched; `confirm.js` intentionally tracked in P4.
-- **Last verified:** 2026-12-09, P2: `make lint` green, `uv run pytest -q` 171 passed
+- **Last verified:** 2026-12-09, P3: `make lint` green, `uv run pytest -q` 172 passed
 - **Context status:** clean

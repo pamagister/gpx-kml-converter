@@ -39,6 +39,7 @@
       <div id="map" aria-label="Map of indexed tracks, routes and waypoints"></div>
       <div class="map-region-toolbar" role="group" aria-label="Map selection tools">
         <button class="button" type="button" data-draw="rectangle">Rectangle</button>
+        <button class="button ghost" type="button" data-zoom-selection>Zoom to selection</button>
         <select id="saved-region-select" aria-label="Saved regions">
           <option value="">Saved regions</option>
         </select>
@@ -58,7 +59,7 @@
         <button class="button ghost" type="button" data-draw="clear">Clear</button>
       </div>
       <p class="map-selection-hint muted" data-draw-hint>
-        Draw a rectangle to add artifacts; click a feature to select only it.
+        Draw a rectangle to add artifacts; click a feature to toggle it.
       </p>
     </div>
     <div class="panel elevation-panel">

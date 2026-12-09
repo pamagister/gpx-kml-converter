@@ -63,6 +63,7 @@
   var enrichScope = document.getElementById("enrich-scope");
   var enrichButton = document.querySelector("[data-enrich-elevation]");
   var enrichHint = document.querySelector("[data-enrich-hint]");
+  var zoomSelectionButton = document.querySelector("[data-zoom-selection]");
 
   var mode = null;
   var rectangleStart = null;
@@ -587,7 +588,7 @@
       setHint("Click and drag to add all artifacts intersecting the rectangle.");
     } else {
       map.getCanvas().style.cursor = "";
-      setHint("Draw a rectangle to add artifacts; click a feature to select only it.");
+      setHint("Draw a rectangle to add artifacts; click a feature to toggle it.");
       renderRegions();
     }
     document.querySelectorAll("[data-draw]").forEach(function (button) {
@@ -871,6 +872,9 @@
     if (regionSelect) {
       regionSelect.addEventListener("change", updateRegionControls);
     }
+    if (zoomSelectionButton) {
+      zoomSelectionButton.addEventListener("click", zoomToSelection);
+    }
     if (regionButtons.apply) {
       regionButtons.apply.addEventListener("click", applySavedRegion);
     }
@@ -943,6 +947,14 @@
     }
   }
 
+  function zoomToSelection() {
+    var features = selectedFeatures(selection.get().items);
+    var bounds = boundsOf(features.length ? features : libraryFeatures);
+    if (bounds) {
+      map.fitBounds(bounds, { padding: 48, maxZoom: 14 });
+    }
+  }
+
   function loadLibrary() {
     return requestJson(
       "/api/map/features?tolerance=" + encodeURIComponent(tolerance)
@@ -975,9 +987,10 @@
         }
         var props = event.features[0].properties || {};
         if (props.kind && props.id) {
-          // A map click focuses a single artifact: the previously selected
-          // track is deselected. Rectangle selection stays additive.
-          selection.only({ kind: props.kind, id: Number(props.id) });
+          // A map click toggles the clicked artifact: clicking a second
+          // artifact adds it, clicking a selected one removes it.
+          // Rectangle selection stays additive.
+          selection.toggle({ kind: props.kind, id: Number(props.id) });
         }
       });
       map.on("mouseenter", layerId, function () {

@@ -130,6 +130,22 @@ class TestWebApp(unittest.TestCase):
             self.assertIn("data-export-hint", export_page.text)
             self.assertIn("/static/export.js", export_page.text)
 
+    def test_map_selection_toggle_and_zoom_hooks(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._make_client(temp_dir) as client:
+                map_js = client.get("/static/map.js")
+                map_page = client.get("/map")
+            self.assertEqual(map_js.status_code, 200)
+            self.assertIn("selection.toggle(", map_js.text)
+            self.assertNotIn("selection.only(", map_js.text)
+            self.assertIn("data-zoom-selection", map_js.text)
+            self.assertIn("zoomToSelection", map_js.text)
+            self.assertIn("fitBounds", map_js.text)
+            self.assertEqual(map_page.status_code, 200)
+            self.assertIn("data-zoom-selection", map_page.text)
+            self.assertIn("Zoom to selection", map_page.text)
+            self.assertIn("/static/map.js", map_page.text)
+
     def test_map_page_renders_shell(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             with self._make_client(temp_dir) as client:
