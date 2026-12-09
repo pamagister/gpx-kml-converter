@@ -1,4 +1,6 @@
 import os
+import re
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -55,6 +57,34 @@ class TestWebApp(unittest.TestCase):
                 response = client.get("/static/style.css")
             self.assertEqual(response.status_code, 200)
             self.assertIn("--bg", response.text)
+
+    def test_template_static_references_resolve_to_shipped_files(self):
+        gui_dir = Path(sys.modules[create_app.__module__].__file__).resolve().parent
+        templates_dir = gui_dir / "templates"
+        static_dir = gui_dir / "static"
+        references = set()
+        confirm_usages = 0
+        for template in templates_dir.glob("*.html"):
+            text = template.read_text()
+            references.update(re.findall(r"/static/([A-Za-z0-9._-]+)", text))
+            confirm_usages += text.count("data-confirm")
+        self.assertTrue(references)
+        for name in sorted(references):
+            self.assertTrue((static_dir / name).is_file(), name)
+        if confirm_usages:
+            self.assertIn("confirm.js", references)
+            self.assertTrue((static_dir / "confirm.js").is_file())
+
+    def test_confirm_script_is_served_and_settings_uses_it(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._make_client(temp_dir) as client:
+                script = client.get("/static/confirm.js")
+                settings_page = client.get("/settings")
+            self.assertEqual(script.status_code, 200)
+            self.assertIn("data-confirm", script.text)
+            self.assertEqual(settings_page.status_code, 200)
+            self.assertIn("data-confirm", settings_page.text)
+            self.assertIn("/static/confirm.js", settings_page.text)
 
     def test_library_files_partial_renders_empty_state(self):
         with tempfile.TemporaryDirectory() as temp_dir:

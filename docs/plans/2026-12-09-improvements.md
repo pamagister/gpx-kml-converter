@@ -87,7 +87,7 @@ Raise the five highest-impact improvements identified in the 2026-12-09 analysis
 
 **Phase gate:** pytest + lint green; push (batch with P1–P2 commits) + CI green.
 
-## Phase 4: Ship confirm dialogs + static-asset guard `[ ]`
+## Phase 4: Ship confirm dialogs + static-asset guard `[-]`
 
 **Objective:** `data-confirm` destructive actions work from a fresh clone; missing static assets fail CI.
 
@@ -136,11 +136,11 @@ Raise the five highest-impact improvements identified in the 2026-12-09 analysis
 - **Mode:** autopilot
 - **Plan:** `docs/plans/2026-12-09-improvements.md`
 - **Completed:** analysis + plan (2026-12-09); baseline 166 tests green
-- **Active:** none (Phase 3 code complete, committing; push batch P1-P3 next)
-- **Next:** push P1-P3 + CI green, then P4-W01
+- **Active:** none (P1-P3 pushed f12190f, CI run 48370282287 green, issues #40-#42 closed; plan CI note to be committed with P4)
+- **Next:** P4-W01
 - **Completed log:** 2026-12-09 P1 (schema/spatial/catalog + tests, 170 passed, lint green) Refs #40; 2026-12-09 P2 (library row classes + export hint + CSS + web test, 171 passed, lint green) Refs #41; 2026-12-09 P3 (map toggle + zoom-to-selection + web test, 172 passed, lint green) Refs #42
 - **Relevant files:** `src/gpx_kml_converter/db/schema.py`, `library/spatial.py`, `library/catalog.py`, `library/dedup.py`, `gui/static/library.js`, `gui/static/export.js`, `gui/static/map.js`, `gui/routes/settings.py`, `db/schema.py:WorkspaceDatabase`
 - **Decisions:** best-5 = P1 DB indexes/queries, P2 selection visibility, P3 map toggle+zoom, P4 confirm.js+asset guard, P5 background indexing+tx lock. Export-overwrite candidate dropped ( `_unique_path` already prevents it, `export/service.py:159`).
 - **Blockers:** none. Untracked user files (`.idea/`, `.serena/`, `plan.md`, `plan-elevation-map.md`) left untouched; `confirm.js` intentionally tracked in P4.
-- **Last verified:** 2026-12-09, P3: `make lint` green, `uv run pytest -q` 172 passed
+- **Last verified:** 2026-12-09, P3: `make lint` green, `uv run pytest -q` 172 passed; pushed P1-P3, CI run 48370282287 success
 - **Context status:** clean
