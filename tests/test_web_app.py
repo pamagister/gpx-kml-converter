@@ -796,6 +796,7 @@ class TestWebApp(unittest.TestCase):
             with TestClient(create_app(settings)) as client:
                 client.app.state.elevation_provider_factory = _Provider
                 client.post("/settings/index", follow_redirects=False)
+                self._wait_for_index_idle(client)
                 response = client.post("/settings/enrich", follow_redirects=False)
             self.assertEqual(response.status_code, 303)
             self.assertIn("enriched=1", response.headers["location"])

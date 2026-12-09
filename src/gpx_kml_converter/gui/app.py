@@ -29,6 +29,12 @@ async def lifespan(app: FastAPI):
     """Initialize the library schema and close the startup connection."""
     app.state.database.connect()
     yield
+    # A background indexing thread may still hold the shared connection;
+    # let it finish before closing so shutdown cannot corrupt it.
+    job = getattr(app.state, "index_job", None)
+    thread = job.get("thread") if job else None
+    if thread is not None:
+        thread.join()
     app.state.database.close()
 
 
