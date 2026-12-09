@@ -55,6 +55,11 @@
       }).length;
       checkbox.checked = items.length > 0 && selectedCount === items.length;
       checkbox.indeterminate = selectedCount > 0 && selectedCount < items.length;
+      var row = checkbox.closest("tr");
+      if (row) {
+        row.classList.toggle("is-selected", checkbox.checked);
+        row.classList.toggle("is-partially-selected", checkbox.indeterminate);
+      }
     });
 
     if (pageSelectAll) {

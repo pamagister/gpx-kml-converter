@@ -57,13 +57,13 @@ Raise the five highest-impact improvements identified in the 2026-12-09 analysis
 
 **Phase gate:** `uv run pytest -q` green; push + CI green before Phase 2.
 
-## Phase 2: Selection visibility in library/export `[ ]`
+## Phase 2: Selection visibility in library/export `[x]`
 
 **Objective:** Users see which rows/files are selected without reading checkboxes one by one.
 
-- [ ] P2-W01: `library.js:renderSelection` toggles `is-selected` / `is-partially-selected` classes on each file row (`<tr>`) mirroring checkbox/indeterminate state; add matching styles in `style.css`.
-- [ ] P2-W02: `export.js` shows the live selected count (and kind breakdown) in the export hint via the existing `gpx-selection-change` event, and clears it when the selection empties.
-- [ ] P2-W03: Tests: rendered pages contain the hooks/classes; static JS referenced by templates contains the row-class and count logic (string-level assertions like existing web tests).
+- [x] P2-W01: `library.js:renderSelection` toggles `is-selected` / `is-partially-selected` classes on each file row (`<tr>`) mirroring checkbox/indeterminate state; add matching styles in `style.css`.
+- [x] P2-W02: `export.js` shows the live selected count (and kind breakdown) in the export hint via the existing `gpx-selection-change` event, and clears it when the selection empties.
+- [x] P2-W03: Tests: rendered pages contain the hooks/classes; static JS referenced by templates contains the row-class and count logic (string-level assertions like existing web tests).
 
 **Acceptance criteria**
 
@@ -136,11 +136,11 @@ Raise the five highest-impact improvements identified in the 2026-12-09 analysis
 - **Mode:** autopilot
 - **Plan:** `docs/plans/2026-12-09-improvements.md`
 - **Completed:** analysis + plan (2026-12-09); baseline 166 tests green
-- **Active:** none (Phase 1 code complete, committing)
-- **Next:** P2-W01
-- **Completed log:** 2026-12-09 P1 (schema/spatial/catalog + tests, 170 passed, lint green) Refs #40
+- **Active:** none (Phase 2 code complete, committing)
+- **Next:** P3-W01
+- **Completed log:** 2026-12-09 P1 (schema/spatial/catalog + tests, 170 passed, lint green) Refs #40; 2026-12-09 P2 (library row classes + export hint + CSS + web test, 171 passed, lint green) Refs #41
 - **Relevant files:** `src/gpx_kml_converter/db/schema.py`, `library/spatial.py`, `library/catalog.py`, `library/dedup.py`, `gui/static/library.js`, `gui/static/export.js`, `gui/static/map.js`, `gui/routes/settings.py`, `db/schema.py:WorkspaceDatabase`
 - **Decisions:** best-5 = P1 DB indexes/queries, P2 selection visibility, P3 map toggle+zoom, P4 confirm.js+asset guard, P5 background indexing+tx lock. Export-overwrite candidate dropped ( `_unique_path` already prevents it, `export/service.py:159`).
 - **Blockers:** none. Untracked user files (`.idea/`, `.serena/`, `plan.md`, `plan-elevation-map.md`) left untouched; `confirm.js` intentionally tracked in P4.
-- **Last verified:** 2026-12-09, P1: `make lint` green, `uv run pytest -q` 170 passed
+- **Last verified:** 2026-12-09, P2: `make lint` green, `uv run pytest -q` 171 passed
 - **Context status:** clean

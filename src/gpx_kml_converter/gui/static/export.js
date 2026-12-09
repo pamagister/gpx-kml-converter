@@ -108,17 +108,33 @@
     }
   }
 
+  function renderSelectionHint(state) {
+    if (!state.items.length) {
+      setHint("Select artifacts from the map or Library.");
+      return;
+    }
+    var counts = { track: 0, route: 0, waypoint: 0 };
+    state.items.forEach(function (item) {
+      if (counts[item.kind] !== undefined) {
+        counts[item.kind] += 1;
+      }
+    });
+    setHint(
+      state.items.length + " artifact(s) selected: " + counts.track +
+        " tracks, " + counts.route + " routes, " + counts.waypoint + " waypoints."
+    );
+  }
+
   form.addEventListener("submit", submitExport);
 
   window.addEventListener(selection.changeEvent, function (event) {
     updateButton(event.detail);
-    if (!event.detail.items.length) {
-      setHint("Select artifacts from the map or Library.");
-      if (results) {
-        results.replaceChildren();
-      }
+    renderSelectionHint(event.detail);
+    if (!event.detail.items.length && results) {
+      results.replaceChildren();
     }
   });
 
   updateButton(selection.get());
+  renderSelectionHint(selection.get());
 })();

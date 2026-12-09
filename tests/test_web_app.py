@@ -108,6 +108,28 @@ class TestWebApp(unittest.TestCase):
                 self.assertIn("alpha.gpx", filtered.text)
                 self.assertNotIn("beta.gpx", filtered.text)
 
+    def test_selection_visibility_hooks_in_static_assets(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._make_client(temp_dir) as client:
+                library_js = client.get("/static/library.js")
+                export_js = client.get("/static/export.js")
+                style = client.get("/static/style.css")
+                export_page = client.get("/export")
+            self.assertEqual(library_js.status_code, 200)
+            self.assertIn("is-selected", library_js.text)
+            self.assertIn("is-partially-selected", library_js.text)
+            self.assertIn('closest("tr")', library_js.text)
+            self.assertEqual(export_js.status_code, 200)
+            self.assertIn("artifact(s) selected", export_js.text)
+            self.assertIn("renderSelectionHint", export_js.text)
+            self.assertIn("tracks, ", export_js.text)
+            self.assertEqual(style.status_code, 200)
+            self.assertIn("tr.is-selected", style.text)
+            self.assertIn("tr.is-partially-selected", style.text)
+            self.assertEqual(export_page.status_code, 200)
+            self.assertIn("data-export-hint", export_page.text)
+            self.assertIn("/static/export.js", export_page.text)
+
     def test_map_page_renders_shell(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             with self._make_client(temp_dir) as client:

@@ -328,6 +328,15 @@ table.data tbody tr:hover {
   background: var(--surface-raised);
 }
 
+/* Selection state mirrored from the row checkboxes (see library.js). */
+table.data tbody tr.is-selected {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
+
+table.data tbody tr.is-partially-selected {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
 table.data td.wrap {
   white-space: normal;
 }
