@@ -136,11 +136,11 @@ Raise the five highest-impact improvements identified in the 2026-12-09 analysis
 - **Mode:** autopilot
 - **Plan:** `docs/plans/2026-12-09-improvements.md`
 - **Completed:** analysis + plan (2026-12-09); baseline 166 tests green
-- **Active:** none (P5 committing; P1-P4 pushed, CI green through a93d017 / run 48370838955, issues #40-#43 closed)
-- **Next:** push P5 + CI green, then close #44 and finish
+- **Active:** none (all phases P1-P5 pushed; P5 code at 7edcd79, CI run 48372897383 green, issues #40-#44 closed)
+- **Next:** none (plan complete)
 - **Completed log:** 2026-12-09 P1 (schema/spatial/catalog + tests, 170 passed, lint green) Refs #40; 2026-12-09 P2 (library row classes + export hint + CSS + web test, 171 passed, lint green) Refs #41; 2026-12-09 P3 (map toggle + zoom-to-selection + web test, 172 passed, lint green) Refs #42; 2026-12-09 P4 (confirm.js tracked + static-asset guard tests, 174 passed, lint green) Refs #43; 2026-12-09 P5 (transaction RLock + background index job/status/polling + tests, 177 passed, lint green) Refs #44
 - **Relevant files:** `src/gpx_kml_converter/db/schema.py`, `library/spatial.py`, `library/catalog.py`, `library/dedup.py`, `gui/static/library.js`, `gui/static/export.js`, `gui/static/map.js`, `gui/routes/settings.py`, `db/schema.py:WorkspaceDatabase`
 - **Decisions:** best-5 = P1 DB indexes/queries, P2 selection visibility, P3 map toggle+zoom, P4 confirm.js+asset guard, P5 background indexing+tx lock. Export-overwrite candidate dropped ( `_unique_path` already prevents it, `export/service.py:159`).
 - **Blockers:** none. Untracked user files (`.idea/`, `.serena/`, `plan.md`, `plan-elevation-map.md`) left untouched; `confirm.js` intentionally tracked in P4.
-- **Last verified:** 2026-12-09, P5: `make lint` green, `uv run pytest -q` 177 passed; pushed through P4 a93d017, CI run 48370838955 success
+- **Last verified:** 2026-12-09, P5: `make lint` green, `uv run pytest -q` 177 passed; P5 pushed 7edcd79, CI run 48372897383 success
 - **Context status:** clean
