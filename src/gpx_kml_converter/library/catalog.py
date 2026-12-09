@@ -11,8 +11,6 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-from gpx_kml_converter.library.dedup import duplicate_file_ids
-
 #: Columns returned for each file row in the browser.
 FILE_COLUMNS = (
     "id",
@@ -120,11 +118,15 @@ def matching_file_ids_in_folder(
         folder = path.as_posix()
 
     if folder:
+        # Half-open range on the (source_root_id, relative_path) index: every path in
+        # the subtree starts with "folder/", and "folder0" is the smallest string
+        # greater than any of them ('/' is immediately followed by '0' in ASCII).
         prefix = f"{folder}/"
+        successor = f"{folder}0"
         rows = connection.execute(
             "SELECT id FROM files WHERE source_root_id = ? "
-            "AND substr(relative_path, 1, ?) = ? ORDER BY relative_path",
-            (source_root_id, len(prefix), prefix),
+            "AND relative_path >= ? AND relative_path < ? ORDER BY relative_path",
+            (source_root_id, prefix, successor),
         ).fetchall()
     else:
         rows = connection.execute(
@@ -152,19 +154,25 @@ def query_files(
         "COALESCE((SELECT SUM(distance_m) FROM tracks "
         "WHERE tracks.file_id = files.id), 0) AS total_distance_m"
     )
+    # Exact-duplicate flag mirrors duplicate_file_ids(): the canonical (smallest-id)
+    # file of a SHA-256 group is not flagged, every later copy is. The EXISTS probe
+    # uses idx_files_sha256 instead of a full-table GROUP BY on every page render.
+    duplicate = (
+        "EXISTS (SELECT 1 FROM files AS dup WHERE dup.sha256 IS NOT NULL "
+        "AND dup.sha256 = files.sha256 AND dup.id < files.id) AS is_exact_duplicate"
+    )
     rows = connection.execute(
-        f"SELECT {columns}, {distance}, source_roots.path AS source_root_path "
+        f"SELECT {columns}, {distance}, {duplicate}, source_roots.path AS source_root_path "
         "FROM files JOIN source_roots ON source_roots.id = files.source_root_id "
         f"{clause} ORDER BY files.source_root_id, files.relative_path LIMIT ? OFFSET ?",
         [*params, filter_.limit, filter_.offset],
     ).fetchall()
-    duplicates = duplicate_file_ids(connection)
     result: list[dict] = []
     for row in rows:
         record = {key: row[key] for key in FILE_COLUMNS}
         record["source_root_path"] = row["source_root_path"]
         record["total_distance_m"] = float(row["total_distance_m"] or 0.0)
-        record["is_exact_duplicate"] = record["id"] in duplicates
+        record["is_exact_duplicate"] = bool(row["is_exact_duplicate"])
         result.append(record)
     return result, total
 

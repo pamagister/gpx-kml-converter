@@ -10,6 +10,7 @@ from gpx_kml_converter.library.catalog import (
     count_files,
     distinct_extensions,
     distinct_parse_statuses,
+    matching_file_ids_in_folder,
     query_files,
 )
 from gpx_kml_converter.library.indexer import LibraryIndexer
@@ -80,6 +81,37 @@ class TestCatalog(unittest.TestCase):
             # Each file has one two-point track; distance must be positive and summed.
             for row in rows:
                 self.assertGreater(row["total_distance_m"], 0.0)
+            database.close()
+
+    def test_duplicate_flag_marks_only_noncanonical_copy(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = self._seed(temp_dir)
+            connection = database.connect()
+            connection.execute(
+                "UPDATE files SET sha256 = (SELECT sha256 FROM files WHERE filename = 'alpha.gpx') "
+                "WHERE filename = 'beta.gpx'"
+            )
+            connection.commit()
+            rows, _ = query_files(connection, FileFilter())
+            flags = {row["filename"]: row["is_exact_duplicate"] for row in rows}
+            self.assertEqual(flags, {"alpha.gpx": False, "beta.gpx": True})
+            database.close()
+
+    def test_folder_match_uses_range_not_sibling_prefix(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir) / "src"
+            (root / "a" / "b").mkdir(parents=True)
+            (root / "a" / "bc").mkdir(parents=True)
+            _write_gpx(root / "a" / "b" / "one.gpx")
+            _write_gpx(root / "a" / "bc" / "two.gpx")
+            database = WorkspaceDatabase(Path(temp_dir) / "library.sqlite3")
+            LibraryIndexer(database).index([root])
+            connection = database.connect()
+            root_id = connection.execute("SELECT id FROM source_roots").fetchone()["id"]
+            in_b = matching_file_ids_in_folder(connection, root_id, "a/b")
+            self.assertEqual(len(in_b), 1)
+            in_a = matching_file_ids_in_folder(connection, root_id, "a")
+            self.assertEqual(len(in_a), 2)
             database.close()
 
     def test_distinct_helpers(self):

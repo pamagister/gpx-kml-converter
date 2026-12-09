@@ -22,6 +22,19 @@ class TestSchema(unittest.TestCase):
             self.assertIsNotNone(table)
             database.close()
 
+    def test_spatial_indexes_exist(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = WorkspaceDatabase(Path(temp_dir) / "library.sqlite3")
+            connection = database.connect()
+            names = {
+                row["name"]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'index'"
+                ).fetchall()
+            }
+            self.assertTrue({"idx_tracks_bbox", "idx_routes_bbox", "idx_waypoints_latlon"} <= names)
+            database.close()
+
     def test_reopening_fresh_database_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             path = Path(temp_dir) / "library.sqlite3"

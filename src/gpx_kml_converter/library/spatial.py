@@ -73,13 +73,19 @@ def _line_rows(
 ) -> list[dict]:
     """Return line artifacts (tracks/routes) intersecting the region."""
     min_lat, min_lon, max_lat, max_lon = query_bbox
-    rows = connection.execute(
-        f"SELECT id, file_id, name, description, point_count, distance_m, geometry_json "
-        f"FROM {table} "
-        f"WHERE (bbox_min_lat IS NULL) OR "
-        f"(bbox_min_lat <= ? AND bbox_max_lat >= ? AND bbox_min_lon <= ? AND bbox_max_lon >= ?)",
+    columns = "id, file_id, name, description, point_count, distance_m, geometry_json"
+    # Two queries instead of one OR: the bounded path can use the bbox index,
+    # while rows without a stored bbox still go through the exact shapely test.
+    bounded = connection.execute(
+        f"SELECT {columns} FROM {table} "
+        f"WHERE bbox_min_lat <= ? AND bbox_max_lat >= ? "
+        f"AND bbox_min_lon <= ? AND bbox_max_lon >= ?",
         (max_lat, min_lat, max_lon, min_lon),
     ).fetchall()
+    unbounded = connection.execute(
+        f"SELECT {columns} FROM {table} WHERE bbox_min_lat IS NULL"
+    ).fetchall()
+    rows = [*bounded, *unbounded]
     results = []
     for row in rows:
         if not row["geometry_json"]:

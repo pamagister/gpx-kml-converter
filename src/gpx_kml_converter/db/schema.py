@@ -115,6 +115,11 @@ CREATE INDEX IF NOT EXISTS idx_tracks_signature ON tracks(signature);
 CREATE INDEX IF NOT EXISTS idx_routes_file ON routes(file_id);
 CREATE INDEX IF NOT EXISTS idx_routes_signature ON routes(signature);
 CREATE INDEX IF NOT EXISTS idx_waypoints_file ON waypoints(file_id);
+CREATE INDEX IF NOT EXISTS idx_tracks_bbox
+    ON tracks(bbox_min_lat, bbox_min_lon, bbox_max_lat, bbox_max_lon);
+CREATE INDEX IF NOT EXISTS idx_routes_bbox
+    ON routes(bbox_min_lat, bbox_min_lon, bbox_max_lat, bbox_max_lon);
+CREATE INDEX IF NOT EXISTS idx_waypoints_latlon ON waypoints(lat, lon);
 """
 
 

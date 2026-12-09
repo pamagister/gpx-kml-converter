@@ -99,6 +99,21 @@ class TestRegionQuery(unittest.TestCase):
             self.assertGreaterEqual(max_lat, 47.2)
             database.close()
 
+    def test_null_bbox_track_still_found_by_exact_geometry(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = _build_library(temp_dir)
+            connection = database.connect()
+            connection.execute(
+                "UPDATE tracks SET bbox_min_lat = NULL, bbox_min_lon = NULL, "
+                "bbox_max_lat = NULL, bbox_max_lon = NULL"
+            )
+            connection.commit()
+            inside = region_query(connection, bbox=(46.5, 7.5, 47.5, 8.5))
+            self.assertEqual(inside.track_count, 1)
+            outside = region_query(connection, bbox=(10.0, 10.0, 11.0, 11.0))
+            self.assertEqual(outside.track_count, 0)
+            database.close()
+
     def test_library_bounds_empty_database(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             database = WorkspaceDatabase(Path(temp_dir) / "empty.sqlite3")
