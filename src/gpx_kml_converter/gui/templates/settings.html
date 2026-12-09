@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block head %}<script src="/static/indexing.js" defer></script>{% endblock %}
 {% block content %}
 <section class="panel">
   <h1>Settings</h1>
@@ -28,6 +29,7 @@
   {% if pruned %}
   <p class="notice">Pruned uncurated data: {{ pruned }} file(s) removed from the library.</p>
   {% endif %}
+  <p class="notice" data-index-status {% if not indexing %}hidden{% endif %}>Indexing…</p>
 
   <form method="post" action="/settings" class="settings-form">
     <fieldset>
@@ -116,11 +118,11 @@
   </form>
 
   <form method="post" action="/settings/index" class="settings-actions">
-    <button class="button" type="submit">Index configured directories now</button>
+    <button class="button" type="submit" data-index-action {% if indexing %}disabled{% endif %}>Index configured directories now</button>
   </form>
 
   <form method="post" action="/settings/reindex" class="settings-actions">
-    <button class="button" type="submit">Force re-index (re-parse all files)</button>
+    <button class="button" type="submit" data-index-action {% if indexing %}disabled{% endif %}>Force re-index (re-parse all files)</button>
     <span class="muted">
       Re-parses every file even when unchanged, so source elevation added after the
       first index is picked up.

@@ -8,6 +8,7 @@ referenced by absolute path; their contents are never copied into the database.
 from __future__ import annotations
 
 import sqlite3
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -177,6 +178,11 @@ class WorkspaceDatabase:
     def __init__(self, db_path: str | Path) -> None:
         self.db_path = Path(db_path)
         self._connection: sqlite3.Connection | None = None
+        # Serializes write transactions across threads (e.g. a background
+        # indexing job vs. a request handler). Reentrant so nested
+        # transactions on the same thread keep working; reads on the shared
+        # WAL connection are unaffected.
+        self._write_lock = threading.RLock()
 
     def connect(self) -> sqlite3.Connection:
         """Open the library database once and ensure its schema exists."""
@@ -198,10 +204,16 @@ class WorkspaceDatabase:
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
-        """Run a block in one transaction, committing or rolling back."""
-        connection = self.connect()
-        with connection:
-            yield connection
+        """Run a block in one transaction, committing or rolling back.
+
+        The write lock is held for the whole block so concurrent writers
+        (such as a background index job and a settings action) cannot
+        interleave. It is reentrant: nested transactions on one thread pass.
+        """
+        with self._write_lock:
+            connection = self.connect()
+            with connection:
+                yield connection
 
     def __enter__(self) -> WorkspaceDatabase:
         self.connect()

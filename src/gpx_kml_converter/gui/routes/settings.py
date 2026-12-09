@@ -9,6 +9,7 @@ an action to index the configured roots. Preferences are persisted to
 from __future__ import annotations
 
 import logging
+import threading
 
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -23,6 +24,60 @@ from gpx_kml_converter.library.curated import (
 from gpx_kml_converter.library.elevation import apply_elevation
 
 router = APIRouter()
+
+logger = logging.getLogger(__name__)
+
+
+def _index_job(request: Request) -> dict:
+    """Return the background indexing job state stored on ``app.state``."""
+    job = getattr(request.app.state, "index_job", None)
+    if job is None:
+        job = {
+            "running": False,
+            "mode": None,
+            "files_indexed": 0,
+            "error": None,
+            "thread": None,
+            "lock": threading.Lock(),
+        }
+        request.app.state.index_job = job
+    return job
+
+
+def _start_index_job(request: Request, mode: str) -> bool:
+    """Start the single background indexing thread unless one is running.
+
+    Returns ``True`` when a new job was started, ``False`` when a job was
+    already running (in which case no second job is started).
+    """
+    job = _index_job(request)
+    settings = request.app.state.settings
+    database = request.app.state.database
+    with job["lock"]:
+        if job["running"]:
+            return False
+        job.update(running=True, mode=mode, files_indexed=0, error=None)
+
+    def run() -> None:
+        try:
+            result = index_source_roots(
+                database,
+                settings.source_roots,
+                incremental=mode != "reindex",
+            )
+        except Exception as exc:  # surface the failure via the status payload
+            logger.exception("Background indexing failed")
+            with job["lock"]:
+                job.update(running=False, error=str(exc))
+        else:
+            with job["lock"]:
+                job.update(running=False, files_indexed=result.files_indexed)
+
+    thread = threading.Thread(target=run, name=f"index-{mode}", daemon=True)
+    with job["lock"]:
+        job["thread"] = thread
+    thread.start()
+    return True
 
 
 def _roots_from_form(form) -> list[SourceRoot]:
@@ -49,6 +104,7 @@ def settings_page(
     saved: int = 0,
     indexed: int = 0,
     reindexed: int = 0,
+    indexing: int = 0,
     enriched: int = 0,
     enrich_error: int = 0,
     removed: int = 0,
@@ -64,6 +120,7 @@ def settings_page(
         "saved": saved,
         "indexed": indexed,
         "reindexed": reindexed,
+        "indexing": indexing,
         "enriched": enriched,
         "enrich_error": enrich_error,
         "removed": removed,
@@ -92,26 +149,40 @@ async def save(request: Request) -> RedirectResponse:
 
 @router.post("/settings/index")
 def index_configured(request: Request) -> RedirectResponse:
-    """Index the configured source roots and redirect back with a summary."""
-    settings = request.app.state.settings
-    database = request.app.state.database
-    result = index_source_roots(database, settings.source_roots)
-    return RedirectResponse(f"/settings?indexed={result.files_indexed}", status_code=303)
+    """Start indexing the configured source roots in the background.
+
+    The request returns immediately; the settings page polls
+    ``GET /api/settings/index-status`` and reloads with the finished notice
+    once the job completes. A second POST while a job runs starts nothing.
+    """
+    _start_index_job(request, "index")
+    return RedirectResponse("/settings?indexing=1", status_code=303)
 
 
 @router.post("/settings/reindex")
 def reindex_configured(request: Request) -> RedirectResponse:
-    """Re-parse every configured source root, ignoring the unchanged check.
+    """Re-parse every configured source root in the background.
 
     Incremental indexing skips files whose size, mtime and hash are unchanged.
     That is correct for speed but means source elevation added after a file was
     first indexed is not picked up. A forced re-index re-parses everything so
     stale 2D geometries gain their source elevation. Source files are only read.
     """
-    settings = request.app.state.settings
-    database = request.app.state.database
-    result = index_source_roots(database, settings.source_roots, incremental=False)
-    return RedirectResponse(f"/settings?reindexed={result.files_indexed}", status_code=303)
+    _start_index_job(request, "reindex")
+    return RedirectResponse("/settings?indexing=1", status_code=303)
+
+
+@router.get("/api/settings/index-status")
+def index_status(request: Request) -> dict:
+    """Report the background indexing job: running flag, mode, count, error."""
+    job = _index_job(request)
+    with job["lock"]:
+        return {
+            "running": job["running"],
+            "mode": job["mode"],
+            "files_indexed": job["files_indexed"],
+            "error": job["error"],
+        }
 
 
 @router.post("/settings/prune")

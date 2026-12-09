@@ -89,6 +89,20 @@ class TestSchema(unittest.TestCase):
             self.assertEqual(count, 1)
             database.close()
 
+    def test_transaction_lock_admits_nested_same_thread_use(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            database = WorkspaceDatabase(Path(temp_dir) / "library.sqlite3")
+            with database.transaction() as outer:
+                outer.execute(
+                    "INSERT INTO source_roots(path, created_at) VALUES(?, ?)",
+                    ("/data", "now"),
+                )
+                # The reentrant write lock must not deadlock on nesting.
+                with database.transaction() as inner:
+                    count = inner.execute("SELECT COUNT(*) AS c FROM source_roots").fetchone()["c"]
+                self.assertEqual(count, 1)
+            database.close()
+
     def test_source_root_path_is_unique(self):
         import sqlite3
 

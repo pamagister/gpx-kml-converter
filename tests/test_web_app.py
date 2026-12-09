@@ -2,9 +2,12 @@ import os
 import re
 import sys
 import tempfile
+import threading
+import time
 import unittest
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from fastapi.testclient import TestClient
@@ -574,6 +577,17 @@ class TestWebApp(unittest.TestCase):
                 (SourceRoot(path="/data/tracks", include_archives=False),),
             )
 
+    def _wait_for_index_idle(self, client, timeout: float = 10.0) -> dict:
+        """Poll the index-status endpoint until no background job is running."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            payload = client.get("/api/settings/index-status").json()
+            if not payload["running"]:
+                return payload
+            time.sleep(0.02)
+        self.fail("background indexing did not finish")
+        return {}
+
     def test_settings_index_action_indexes_configured_roots(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             source = Path(temp_dir) / "src"
@@ -598,8 +612,11 @@ class TestWebApp(unittest.TestCase):
             )
             with TestClient(create_app(settings)) as client:
                 response = client.post("/settings/index", follow_redirects=False)
-            self.assertEqual(response.status_code, 303)
-            self.assertIn("indexed=1", response.headers["location"])
+                self.assertEqual(response.status_code, 303)
+                self.assertIn("indexing=1", response.headers["location"])
+                status = self._wait_for_index_idle(client)
+            self.assertEqual(status["files_indexed"], 1)
+            self.assertIsNone(status["error"])
             database = WorkspaceDatabase(settings.workspace_path())
             count = database.connect().execute("SELECT COUNT(*) AS c FROM files").fetchone()["c"]
             database.close()
@@ -633,6 +650,7 @@ class TestWebApp(unittest.TestCase):
             )
             with TestClient(create_app(settings)) as client:
                 client.post("/settings/index", follow_redirects=False)
+                self._wait_for_index_idle(client)
                 # Rewrite the source with elevation, then make the file look
                 # unchanged so incremental indexing would skip it.
                 self._write_gpx(gpx_path, "Ridge", elevation=250.0)
@@ -644,9 +662,13 @@ class TestWebApp(unittest.TestCase):
                 connection.commit()
 
                 incremental = client.post("/settings/index", follow_redirects=False)
-                self.assertIn("indexed=0", incremental.headers["location"])
+                self.assertIn("indexing=1", incremental.headers["location"])
+                self.assertEqual(self._wait_for_index_idle(client)["files_indexed"], 0)
                 forced = client.post("/settings/reindex", follow_redirects=False)
-                self.assertIn("reindexed=1", forced.headers["location"])
+                self.assertIn("indexing=1", forced.headers["location"])
+                forced_status = self._wait_for_index_idle(client)
+            self.assertEqual(forced_status["mode"], "reindex")
+            self.assertEqual(forced_status["files_indexed"], 1)
 
             database = WorkspaceDatabase(settings.workspace_path())
             geometry = (
@@ -658,6 +680,57 @@ class TestWebApp(unittest.TestCase):
             from shapely import from_geojson
 
             self.assertTrue(from_geojson(geometry).has_z)
+
+    def test_background_index_reports_running_and_starts_no_second_job(self):
+        release = threading.Event()
+        calls: list[bool] = []
+
+        def fake_index(database, roots, incremental=True):
+            calls.append(incremental)
+            release.wait(timeout=10)
+            return SimpleNamespace(files_indexed=3)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._make_client(temp_dir) as client:
+                with mock.patch(
+                    "gpx_kml_converter.gui.routes.settings.index_source_roots",
+                    side_effect=fake_index,
+                ):
+                    response = client.post("/settings/index", follow_redirects=False)
+                    self.assertEqual(response.status_code, 303)
+                    self.assertIn("indexing=1", response.headers["location"])
+                    running = client.get("/api/settings/index-status").json()
+                    self.assertTrue(running["running"])
+                    self.assertEqual(running["mode"], "index")
+                    deadline = time.monotonic() + 5
+                    while not calls and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    second = client.post("/settings/reindex", follow_redirects=False)
+                    self.assertIn("indexing=1", second.headers["location"])
+                    time.sleep(0.1)
+                    self.assertEqual(len(calls), 1)
+                    release.set()
+                    status = self._wait_for_index_idle(client)
+                self.assertEqual(status["files_indexed"], 3)
+                self.assertIsNone(status["error"])
+                self.assertEqual(status["mode"], "index")
+
+    def test_settings_indexing_page_and_status_endpoint(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with self._make_client(temp_dir) as client:
+                status = client.get("/api/settings/index-status").json()
+                page = client.get("/settings?indexing=1")
+                script = client.get("/static/indexing.js")
+            self.assertEqual(
+                status,
+                {"running": False, "mode": None, "files_indexed": 0, "error": None},
+            )
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("data-index-status", page.text)
+            self.assertIn("data-index-action", page.text)
+            self.assertIn("/static/indexing.js", page.text)
+            self.assertEqual(script.status_code, 200)
+            self.assertIn("/api/settings/index-status", script.text)
 
     def test_settings_root_remove_deletes_indexed_data(self):
         with tempfile.TemporaryDirectory() as temp_dir:

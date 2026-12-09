@@ -62,6 +62,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.database = WorkspaceDatabase(settings.workspace_path())
+    # Background indexing job state (see gui.routes.settings._index_job).
+    app.state.index_job = None
 
     def _default_elevation_provider():
         from gpx_kml_converter.core.elevation import SRTMElevationProvider
